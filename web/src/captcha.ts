@@ -43,11 +43,14 @@ export async function tokenCaptcha(): Promise<string | null> {
       try { if (id) t.remove(id); } catch { /* ya no existe */ }
       caja.remove(); fin(v);
     };
-    const reloj = setTimeout(() => terminar(null), 45000);
+    // Si Cloudflare no contesta en 15 s se sigue sin token (nunca se deja esperando a nadie);
+    // si pide un clic, se le da hasta 2 minutos a la persona.
+    let reloj = setTimeout(() => terminar(null), 15000);
     try {
       id = t.render(caja, {
         sitekey: SITE_KEY, appearance: 'interaction-only', language: 'es',
         callback: (token: string) => terminar(token),
+        'before-interactive-callback': () => { clearTimeout(reloj); reloj = setTimeout(() => terminar(null), 120000); },
         'error-callback': () => terminar(null),
         'expired-callback': () => terminar(null),
         'timeout-callback': () => terminar(null),
