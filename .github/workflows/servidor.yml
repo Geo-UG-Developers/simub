@@ -27,7 +27,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Pruebas del bot
-        run: cd supabase/functions && deno test --allow-read _shared/
+        run: cd supabase/functions && deno test --allow-read --allow-env _shared/
       - name: Correr pruebas
         env:
           PGHOST: localhost
