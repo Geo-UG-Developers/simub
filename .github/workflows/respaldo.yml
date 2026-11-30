@@ -1,5 +1,6 @@
 name: Respaldo diario de la base (cifrado)
-# Cada día exporta la base de datos (estructura y datos) y la cifra con la contraseña de la base (secreto SUPABASE_DB_PASSWORD).
+# Cada día exporta la base de datos (estructura y datos) y la cifra con el secreto CLAVE_RESPALDO
+# (si no existe, con la contraseña de la base, SUPABASE_DB_PASSWORD). Recomendado: CLAVE_RESPALDO larga y distinta.
 #   · Diario: 30 días en Actions › este flujo › Artifacts.
 #   · Semanal (domingo): 90 días en Artifacts.
 #   · Mensual (día 1): sin vencimiento, en un «release» en borrador que solo ven quienes administran el repositorio.
@@ -19,6 +20,7 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      CLAVE_RESPALDO: ${{ secrets.CLAVE_RESPALDO }}
       PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +37,7 @@ jobs:
           test -s esquema.sql && test -s datos.sql
           echo "Tamaño: $(du -h datos.sql | cut -f1) de datos"
           tar czf respaldo.tgz esquema.sql datos.sql
-          gpg --batch --yes --pinentry-mode loopback --passphrase "$SUPABASE_DB_PASSWORD" --symmetric --cipher-algo AES256 \
+          gpg --batch --yes --pinentry-mode loopback --passphrase "${CLAVE_RESPALDO:-$SUPABASE_DB_PASSWORD}" --symmetric --cipher-algo AES256 \
             -o "respaldo_$(date -u +%F).tgz.gpg" respaldo.tgz
           rm -f esquema.sql datos.sql respaldo.tgz
       - name: Tipo de copia

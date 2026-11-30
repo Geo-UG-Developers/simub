@@ -1,12 +1,13 @@
 // Cada minuto (pg_cron): escalamiento, avisos al ciudadano, recordatorios y noticias.
 // Sin secreto: solo procesa lo que ya venció; llamarla de más no hace nada.
-import { chatDe, db, PANEL_URL, tg, tgFoto } from '../_shared/servicios.ts';
+import { demasiadas, excedido, chatDe, db, PANEL_URL, tg, tgFoto } from '../_shared/servicios.ts';
 import { datosAlerta, primeraFoto, responderAlerta } from '../_shared/alerta.ts';
 import { avisarNoticias, enviarAvisos } from '../_shared/avisos.ts';
 import { textoAlerta } from '../_shared/mensajes.ts';
 import { resumenTurno } from '../_shared/servicio_tg.ts';
 
 Deno.serve(async () => {
+  if (await excedido('tareas:global', 8, 60)) return demasiadas();   // pg_cron la llama 1 vez por minuto
   const r = { escalados: 0, avisos: 0, noticias: 0, voluntarios: 0, resumen: false };
   try {
     const { data, error } = await db.rpc('escalar_pendientes');

@@ -131,6 +131,7 @@ do $$ declare r jsonb; begin
   begin perform limpiar_datos_prueba(); raise exception 'FALLÓ: guardia limpió datos';
   exception when others then perform pg_temp.ok(sqlerrm = 'sin_permiso', 'solo admin limpia: ' || sqlerrm); end;
   perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  insert into config_privada (clave, valor) values ('modo_pruebas', '{"activo": true}') on conflict (clave) do update set valor = excluded.valor;
   r := limpiar_datos_prueba();
   perform pg_temp.ok((select count(*) from reportes) = 0 and (select count(*) from revisiones) = 0, 'limpieza total');
   r := registrar_reporte(gen_random_uuid(), 'gas', 21, -101, null, '{}', null, null, null, null, false, '{}');
@@ -175,6 +176,7 @@ do $$ declare a jsonb; b jsonb; r jsonb; m jsonb; c jsonb; uid_m4 int; begin
   a := panel_servicio_desde_reporte((r->>'id')::uuid);
   perform pg_temp.ok((select clasificacion from servicios where id = (a->>'id')::uuid) = 'fau_enjambre', 'servicio desde reporte clasifica');
   perform pg_temp.ok((panel_servicio_desde_reporte((r->>'id')::uuid))->>'id' = a->>'id', 'no duplica servicio del reporte');
+  insert into config_privada (clave, valor) values ('modo_pruebas', '{"activo": true}') on conflict (clave) do update set valor = excluded.valor;
   r := limpiar_datos_prueba();
   perform pg_temp.ok((select count(*) from servicios) = 1 and (select origen from servicios) = 'historico', 'limpieza conserva histórico');
 end $$;
@@ -328,6 +330,23 @@ do $$ declare r jsonb; begin
   r := auditoria_por_avisar();
   perform pg_temp.ok(exists (select 1 from jsonb_array_elements(r) x where x->>'accion' = 'respaldo_descargado'), 'aviso de copia descargada');
   perform pg_temp.ok(jsonb_array_length(auditoria_por_avisar()) = 0, 'no se repite el aviso');
+end $$;
+
+-- 18. Endurecimiento: límite de peticiones, limpieza apagada en producción, avisos
+do $$ declare n int; begin
+  perform pg_temp.ok(limitar('prueba:ip:1.2.3.4', 60) = 1 and limitar('prueba:ip:1.2.3.4', 60) = 2, 'cuenta peticiones');
+  update limites set inicio = now() - interval '2 minutes' where clave = 'prueba:ip:1.2.3.4';
+  perform pg_temp.ok(limitar('prueba:ip:1.2.3.4', 60) = 1, 'la ventana se reinicia');
+  perform pg_temp.ok(not has_function_privilege('anon', 'limitar(text,int)', 'execute') and not has_function_privilege('authenticated', 'limitar(text,int)', 'execute'), 'limitar solo servidor');
+  perform pg_temp.ok(not has_table_privilege('authenticated', 'limites', 'select'), 'tabla de límites oculta');
+  update miembros_panel set superusuario = true where user_id = '66666666-6666-4666-8666-666666666666';
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  perform auditoria_por_avisar();
+  begin perform limpiar_datos_prueba(); perform pg_temp.ok(false, 'limpieza en producción');
+  exception when insufficient_privilege then perform pg_temp.ok(sqlerrm = 'deshabilitado_en_produccion', 'limpieza apagada: ' || sqlerrm); end;
+  -- el intento queda registrado aunque la función falle: se revisa con una inserción directa equivalente
+  insert into auditoria (quien, accion) values ('servidor', 'limite_excedido');
+  perform pg_temp.ok(exists (select 1 from jsonb_array_elements(auditoria_por_avisar()) x where x->>'accion' = 'limite_excedido'), 'aviso de límite excedido');
 end $$;
 
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'

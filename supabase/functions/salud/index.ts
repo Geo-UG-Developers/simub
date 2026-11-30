@@ -1,10 +1,11 @@
 // Revisión de salud (la llama el vigía de GitHub una vez al día).
 // Hace una consulta real a la base (así Supabase no pausa el proyecto), revisa el bot
 // y, si algo falla —o si es el reporte semanal—, avisa por Telegram a quien escribió /vigia al bot.
-import { db, tg } from '../_shared/servicios.ts';
+import { demasiadas, excedido, db, tg } from '../_shared/servicios.ts';
 
 const APP = 'SIMUB';
 Deno.serve(async (req) => {
+  if (await excedido('salud:global', 10, 3600)) return demasiadas();   // cualquiera la puede llamar: sin límite serviría para saturar Telegram
   const semanal = new URL(req.url).searchParams.get('semanal') === '1';
   const problemas: string[] = [];
   let reportes = 0;
@@ -34,5 +35,5 @@ Deno.serve(async (req) => {
       ? `<b>${APP} · revisar</b>\n${problemas.map((p) => `· ${p}`).join('\n')}`
       : `<b>${APP} funcionando</b> ✓\nBase de datos, bot y grupos en orden. ${reportes} reportes registrados en total.` });
   }
-  return Response.json({ ok: problemas.length === 0, problemas, reportes }, { status: problemas.length ? 503 : 200 });
+  return Response.json({ ok: problemas.length === 0, problemas }, { status: problemas.length ? 503 : 200 });
 });

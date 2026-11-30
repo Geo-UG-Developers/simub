@@ -1,5 +1,5 @@
 // Entrada de la app ciudadana (sesión anónima): reportes, información extra y revisiones.
-import { chatDe, CORS, db, json, tg } from '../_shared/servicios.ts';
+import { chatDe, CORS, db, demasiadas, esImagenReal, esUuid, excedido, ipDe, json, tg } from '../_shared/servicios.ts';
 import { avisarRevision, enviarAlerta, responderAlerta } from '../_shared/alerta.ts';
 import { escapar, fechaMx } from '../_shared/mensajes.ts';
 
@@ -26,6 +26,8 @@ Deno.serve(async (req) => {
   const { data: s } = await db.auth.getUser(jwt);
   const usuario = s?.user;
   if (!usuario) return json({ error: 'sesion' }, 401);
+  // Además del límite por usuario de la base, uno por IP: crear sesiones anónimas nuevas no lo brinca.
+  if (await excedido(`reportar:ip:${ipDe(req)}`, 20, 600)) return demasiadas();
 
   let f: FormData;
   try { f = await req.formData(); } catch { return json({ error: 'formato' }, 400); }
@@ -35,10 +37,12 @@ Deno.serve(async (req) => {
     const tipo = String(f.get('tipo') ?? '');
     const lat = Number(f.get('lat')), lon = Number(f.get('lon'));
     if (!TIPOS.includes(tipo) || !Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: 'datos' }, 400);
+    // México completo (con margen): fuera de ahí no es un reporte real.
+    if (lat < 14 || lat > 33.5 || lon < -118.5 || lon > -86) return json({ error: 'datos' }, 400);
     const fotos = f.getAll('fotos').filter((x): x is File => x instanceof File).slice(0, 3);
     const rutas: string[] = [];
     for (const foto of fotos) {
-      if (!MIME.includes(foto.type) || foto.size > MAX_BYTES) return json({ error: 'foto' }, 400);
+      if (!MIME.includes(foto.type) || foto.size > MAX_BYTES || !(await esImagenReal(foto))) return json({ error: 'foto' }, 400);
       const ruta = `${usuario.id}/${crypto.randomUUID()}.${foto.type === 'image/png' ? 'png' : foto.type === 'image/webp' ? 'webp' : 'jpg'}`;
       const { error } = await db.storage.from('fotos').upload(ruta, foto, { contentType: foto.type });
       if (error) { console.error('subir foto', error.message); return json({ error: 'foto' }, 500); }
@@ -67,7 +71,7 @@ Deno.serve(async (req) => {
 
   if (accion === 'agregar') {
     const id = String(f.get('reporte') ?? ''), texto = txt(f.get('texto'), 800);
-    if (!texto) return json({ error: 'datos' }, 400);
+    if (!texto || !esUuid(id)) return json({ error: 'datos' }, 400);
     const { data: rep } = await db.from('reportes').select('id, folio').eq('id', id).eq('autor', usuario.id).maybeSingle();
     if (!rep) return json({ error: 'no_existe' }, 404);
     const { count } = await db.from('agregados').select('id', { count: 'exact', head: true }).eq('reporte_id', id);
@@ -93,7 +97,7 @@ Deno.serve(async (req) => {
   }
 
   if (accion === 'responder_revision') {
-    const cliente = (await import('npm:@supabase/supabase-js@2.45.4')).createClient(
+    const cliente = (await import('npm:@supabase/supabase-js@2.119.2')).createClient(
       Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!,
       { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
     const confirmar = f.get('confirmar') === '1';

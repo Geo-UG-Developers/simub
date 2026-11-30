@@ -1,5 +1,5 @@
 // Conexiones del servidor: base de datos (service_role) y API de Telegram.
-import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 
 export const db = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -68,10 +68,56 @@ export async function rolDeChat(chatId: number): Promise<string | null> {
   return data?.rol ?? null;
 }
 
+// Sólo el sitio oficial puede llamar a las funciones desde un navegador (CORS).
+export const ORIGEN = 'https://geo-ug-developers.github.io';
 export const CORS = {
-  'access-control-allow-origin': '*',
+  'access-control-allow-origin': ORIGEN,
   'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-max-age': '600',
+  'vary': 'origin',
+};
+/** Cabeceras de seguridad en todas las respuestas del servidor. */
+export const SEGURIDAD = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=63072000; includeSubDomains',
+  'x-frame-options': 'DENY',
+  'cache-control': 'no-store',
 };
 export const json = (cuerpo: unknown, status = 200) =>
-  new Response(JSON.stringify(cuerpo), { status, headers: { ...CORS, 'content-type': 'application/json' } });
+  new Response(JSON.stringify(cuerpo), { status, headers: { ...CORS, ...SEGURIDAD, 'content-type': 'application/json' } });
+
+/** IP de quien llama (la pone el proxy de Supabase). */
+export function ipDe(req: Request): string {
+  return (req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0] ?? 'sin-ip').trim().slice(0, 64);
+}
+
+/**
+ * Límite de peticiones: cuenta una en la ventana y devuelve `true` si ya se pasó de `max`.
+ * La primera vez que se rebasa queda en la auditoría (y el Admin. Maestro recibe aviso por Telegram).
+ * Si la base no responde, deja pasar: el límite nunca debe tumbar el servicio de emergencias.
+ */
+export async function excedido(clave: string, max: number, segundos: number): Promise<boolean> {
+  const { data, error } = await db.rpc('limitar', { p_clave: clave, p_segundos: segundos });
+  if (error) { console.error('limitar', error.message); return false; }
+  const n = Number(data);
+  if (n === max + 1) {
+    await db.from('auditoria').insert({ quien: 'servidor', accion: 'limite_excedido', tabla: 'limites', registro: clave.slice(0, 120),
+      detalle: { max, segundos } });
+  }
+  return n > max;
+}
+export const demasiadas = () => json({ error: 'demasiadas_peticiones' }, 429);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const esUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+
+/** Revisa los primeros bytes del archivo: que de verdad sea la imagen que dice ser. */
+export async function esImagenReal(f: File): Promise<boolean> {
+  const b = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+  const jpg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  const webp = b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+  return (f.type === 'image/jpeg' && jpg) || (f.type === 'image/png' && png) || (f.type === 'image/webp' && webp);
+}

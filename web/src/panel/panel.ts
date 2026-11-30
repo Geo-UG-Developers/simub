@@ -1,5 +1,6 @@
 // SIMUB · panel de la estación: tablero de guardia, reportes, parte de servicio,
 // agenda de revisiones, informe mensual y ajustes (sin programar).
+import '../seguridad';
 import './panel.css';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -51,6 +52,8 @@ const ESTADO_REV: Record<string, { txt: string; cls: string }> = {
 };
 const MOT = Object.fromEntries(MOTIVOS_REVISION);
 const ERRORES: Record<string, string> = {
+  deshabilitado_en_produccion: 'Borrar datos de prueba está apagado en producción. Solo el desarrollador puede encenderlo a propósito.',
+  protegida: 'La cuenta del desarrollador solo la puede cambiar él mismo.', demasiadas_peticiones: 'Demasiadas acciones en un minuto. Espera un momento.',
   solo_admin: 'Solo el Comandante o el responsable de la app pueden hacer esto.', bloqueado: 'Este parte ya está cerrado o firmado: solo un administrador puede corregirlo.',
   firma_invalida: 'La firma no es válida; vuelve a firmar.', transicion_invalida: 'Ese estado ya se había marcado.',
   cerrado: 'Este reporte ya está cerrado.', tiempo_vencido: 'Ya pasaron 2 minutos; ese cambio ya no se puede deshacer.',

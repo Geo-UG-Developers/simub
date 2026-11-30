@@ -1,12 +1,15 @@
 // Inicio de sesión del panel con límite de intentos: 5 contraseñas equivocadas → bloqueo de 30 minutos
 // y se avisa por Telegram al Admin. Maestro (las contraseñas son fijas: no se manda enlace para cambiarla).
-import { CORS, db, json, tg } from '../_shared/servicios.ts';
+import { CORS, db, demasiadas, excedido, ipDe, json, tg } from '../_shared/servicios.ts';
 
 const URL_SB = Deno.env.get('SUPABASE_URL')!;
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'metodo' }, 405);
+  // Además del bloqueo por cuenta (5 fallos), un límite por IP frena a quien prueba muchas cuentas distintas.
+  if (await excedido(`acceso:ip:${ipDe(req)}`, 20, 900)) return demasiadas();
   const b = await req.json().catch(() => ({}));
   const email = String(b.email ?? '').trim().toLowerCase(), password = String(b.password ?? '');
   if (!email || !password || email.length > 200 || password.length > 200) return json({ error: 'datos' }, 400);

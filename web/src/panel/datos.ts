@@ -196,8 +196,8 @@ export async function urlsEvidencias(rutas: string[]): Promise<string[]> {
 }
 
 // ---------------------------------------------------------------- acceso con límite de intentos (función «acceso»)
-export type ResultadoAcceso = { ok: true; user_id: string } | { ok: false; error: 'credenciales' | 'bloqueado' | 'red' | 'servidor'; restantes?: number };
-/** Entra con correo y contraseña pasando por el servidor (5 intentos fallidos → bloqueo de 30 min y correo al usuario). */
+export type ResultadoAcceso = { ok: true; user_id: string } | { ok: false; error: 'credenciales' | 'bloqueado' | 'red' | 'servidor' | 'demasiadas'; restantes?: number };
+/** Entra con correo y contraseña pasando por el servidor (5 intentos fallidos → bloqueo de 30 min y aviso al Admin. Maestro; 20 intentos por conexión en 15 min). */
 export async function entrar(email: string, clave: string, cliente = dbp): Promise<ResultadoAcceso> {
   let r: Response;
   try {
@@ -207,6 +207,7 @@ export async function entrar(email: string, clave: string, cliente = dbp): Promi
   } catch { return { ok: false, error: 'red' }; }
   const j = await r.json().catch(() => ({}));
   if (r.status === 423) return { ok: false, error: 'bloqueado' };
+  if (r.status === 429) return { ok: false, error: 'demasiadas' };
   if (r.status === 401) return { ok: false, error: 'credenciales', restantes: j.restantes };
   if (!r.ok || !j.sesion?.access_token) return { ok: false, error: 'servidor' };
   const { data, error } = await cliente.auth.setSession({ access_token: j.sesion.access_token, refresh_token: j.sesion.refresh_token });
@@ -215,6 +216,7 @@ export async function entrar(email: string, clave: string, cliente = dbp): Promi
 export const textoAcceso = (r: ResultadoAcceso) => r.ok ? '' : r.error === 'bloqueado'
   ? 'Cuenta bloqueada 30 minutos por 5 intentos fallidos. Se avisó al Admin. Maestro; él puede desbloquearla en Ajustes.'
   : r.error === 'credenciales' ? `Correo o contraseña incorrectos.${r.restantes != null ? ` Quedan ${r.restantes} intento(s) antes del bloqueo.` : ''}`
+  : r.error === 'demasiadas' ? 'Demasiados intentos desde esta conexión. Espera 15 minutos.'
   : r.error === 'red' ? 'Sin conexión. Revisa el internet.' : 'No se pudo verificar. Intenta de nuevo.';
 
 export interface Oficial { id: number; nombre: string; corto: string; cargo: string | null; telefono: string | null; vinculado: boolean; comparte: boolean; enlace?: string | null }

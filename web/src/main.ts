@@ -1,4 +1,5 @@
 // SIMUB · app ciudadana. Pantallas con rutas en el "#" de la URL.
+import './seguridad';
 import './estilos.css';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';

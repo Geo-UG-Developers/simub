@@ -1,6 +1,6 @@
 // Acciones del panel que también tocan Telegram o los avisos:
 // cambiar estado / deshacer (mismas reglas que el bot) y notificar cambios en revisiones.
-import { chatDe, CORS, db, json } from '../_shared/servicios.ts';
+import { chatDe, CORS, db, demasiadas, esUuid, excedido, json } from '../_shared/servicios.ts';
 import { ES_CIERRE, escapar, fechaMx, type Estado } from '../_shared/mensajes.ts';
 import { actualizarAlerta, avisarRevision, datosAlerta, enviarAlerta, pedirParte, primeraFoto } from '../_shared/alerta.ts';
 import { enviarAvisos } from '../_shared/avisos.ts';
@@ -16,6 +16,7 @@ Deno.serve(async (req) => {
   if (!u || u.is_anonymous) return json({ error: 'sesion' }, 401);
   const { data: m } = await db.from('miembros_panel').select('rol, nombre').eq('user_id', u.id).maybeSingle();
   if (!m) return json({ error: 'sin_permiso' }, 403);
+  if (await excedido(`panel:usr:${u.id}`, 240, 60)) return demasiadas();
   const b = await req.json().catch(() => ({}));
   const actor = m.nombre || u.email || 'panel';
 
@@ -56,6 +57,15 @@ Deno.serve(async (req) => {
     const ROLES = ['admin', 'coordinador', 'guardia', 'campo'];
     if (!ROLES.includes(b.rol) || !String(b.nombre ?? '').trim()) return json({ error: 'datos' }, 400);
     let uid = b.user_id as string | undefined;
+    if (uid !== undefined && !esUuid(uid)) return json({ error: 'datos' }, 400);
+    if (uid) {   // la cuenta del desarrollador (superusuario) sólo la cambia él mismo
+      const { data: dest } = await db.from('miembros_panel').select('nombre, superusuario').eq('user_id', uid).maybeSingle();
+      if (dest?.superusuario && !yo?.superusuario) {
+        await db.from('auditoria').insert({ user_id: u.id, quien: actor, accion: 'cuenta_protegida', tabla: 'miembros_panel', registro: uid,
+          detalle: { intento: 'cambiar cuenta del desarrollador' } });
+        return json({ error: 'protegida' }, 403);
+      }
+    }
     if (!uid) {
       const email = String(b.email ?? '').trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || String(b.password ?? '').length < 10) return json({ error: 'datos' }, 400);
@@ -78,7 +88,7 @@ Deno.serve(async (req) => {
   if (b.accion === 'cuenta_borrar') {   // baja de una cuenta del panel (no la propia ni la del desarrollador)
     const { data: yo } = await db.from('miembros_panel').select('rol, superusuario').eq('user_id', u.id).maybeSingle();
     if (yo?.rol !== 'admin' && !yo?.superusuario) return json({ error: 'solo_admin' }, 403);
-    if (typeof b.user_id !== 'string' || b.user_id === u.id) return json({ error: 'datos' }, 400);
+    if (!esUuid(b.user_id) || b.user_id === u.id) return json({ error: 'datos' }, 400);
     const { data: m } = await db.from('miembros_panel').select('nombre, rol, superusuario').eq('user_id', b.user_id).maybeSingle();
     if (m?.superusuario) return json({ error: 'protegida' }, 409);
     await db.from('miembros_panel').delete().eq('user_id', b.user_id);
@@ -119,11 +129,14 @@ Deno.serve(async (req) => {
   }
   if (b.accion === 'limpiar') {   // antes de salir a producción: borra lo capturado en pruebas
     if (m.rol !== 'admin') return json({ error: 'solo_admin' }, 403);
-    const { createClient } = await import('npm:@supabase/supabase-js@2.45.4');
+    const { createClient } = await import('npm:@supabase/supabase-js@2.119.2');
     const comoUsuario = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!,
       { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
     const { data, error } = await comoUsuario.rpc('limpiar_datos_prueba');
-    if (error) return json({ error: error.message }, 409);
+    if (error) {
+      await db.from('auditoria').insert({ user_id: u.id, quien: actor, accion: 'limpieza_bloqueada', tabla: 'reportes', detalle: { motivo: error.message } });
+      return json({ error: error.message }, 409);
+    }
     const fotos = (data.fotos ?? []) as string[];
     for (let i = 0; i < fotos.length; i += 100) await db.storage.from('fotos').remove(fotos.slice(i, i + 100));
     return json({ ok: true, reportes: data.reportes, revisiones: data.revisiones, fotos: fotos.length });
