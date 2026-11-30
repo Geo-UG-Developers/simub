@@ -1,5 +1,6 @@
 // SIMUB · Centro de mando (varias emergencias a la vez), bitácora de servicios (folio único),
 // parte de servicio con el formato de SIMUB, informes mensual y anual como su Excel, e importación del histórico.
+import { leyendaUnidades, tipoUnidad } from './tipos_unidad';
 import L from 'leaflet';
 import { I } from '../iconos';
 import { FORMULARIOS } from '../formularios';
@@ -82,7 +83,7 @@ const EST_U: Record<string, { txt: string; cls: string }> = {
 export async function vistaMando(c: Ctx) {
   c.marco('mando', 'Centro de mando', 'Servicios en curso, estado de las unidades y bitácora. Se actualiza solo cada 15 segundos.',
     `<div id="m-guardia" class="m-guardia"></div><div id="m-alertas"></div><div id="m-pend"></div>
-     <section class="tarjeta"><div class="fila-tit"><h3>Unidades</h3><span class="tenue chica">Toca una unidad para cambiar su estado.</span></div><div id="m-unidades" class="unidades"></div></section>
+     <section class="tarjeta"><div class="fila-tit"><h3>Unidades</h3><span class="tenue chica">Toca una unidad para cambiar su estado.</span></div><div id="m-unidades" class="unidades"></div><div id="m-ley-ud"></div></section>
      <div class="fila-tit"><h3 id="m-tit">Servicios activos</h3><span class="tenue chica" id="m-act"></span></div>
      <div id="m-servicios" class="m-rejilla"><p class="tenue">Cargando…</p></div>`,
     `<span id="m-clima"></span><button class="btn" id="m-turno">${I.lista(16)} Cambio de cabinero</button>
@@ -114,9 +115,10 @@ export async function vistaMando(c: Ctx) {
       ${m.pendientes.map((p) => `<div class="fila-pend"><span class="ic-t" style="background:${FORMULARIOS[p.tipo].color}">${I[p.tipo](16)}</span>
         <span class="f-info"><b>${esc(FORMULARIOS[p.tipo].nombre)} · ${esc(p.folio)}</b><small>${hora(p.creado_en)} · hace ${dur(minDesde(p.creado_en))}${p.referencia ? ` · ${esc(p.referencia)}` : ''}${(p.resumen ?? []).length ? ` · ${esc(p.resumen!.slice(0, 2).join(' · '))}` : ''}</small></span>
         <a class="btn chico" href="#reportes/${p.id}">Ver</a><a class="btn chico primario" href="#captura/${p.id}">${I.mas(14)} Generar servicio</a></div>`).join('')}</section>` : '';
-    $('m-unidades').innerHTML = m.unidades.map((u) => `<button class="unidad ${EST_U[u.estado].cls}" data-u="${u.id}" title="${esc(u.tipo ?? '')}">
-      <b>${esc(u.nombre)}</b><small>${u.estado === 'en_servicio' && u.folio ? `Folio ${u.folio}` : esc(u.nota ?? EST_U[u.estado].txt)}</small></button>`).join('')
+    $('m-unidades').innerHTML = m.unidades.map((u) => `<button class="unidad ${EST_U[u.estado].cls}" data-u="${u.id}" title="${esc(tipoUnidad(u.nombre).txt)}${u.tipo ? ` · ${esc(u.tipo)}` : ''}">
+      <b>${tipoUnidad(u.nombre).ic(16)}${esc(u.nombre)}</b><small>${u.estado === 'en_servicio' && u.folio ? `Folio ${u.folio}` : esc(u.nota ?? EST_U[u.estado].txt)}</small></button>`).join('')
       || '<p class="tenue">Agrega las unidades en Ajustes.</p>';
+    { const ley = document.getElementById('m-ley-ud'); if (ley && !ley.innerHTML) ley.innerHTML = leyendaUnidades(m.unidades.map((u) => u.nombre)); }
     $('m-servicios').innerHTML = m.servicios.length ? m.servicios.map((s) => {
       const cl = clase(s.clasificacion), min = minDesde(s.h_reporte ?? s.creado_en);
       const sig = HITOS.find(([k]) => !s[k]);

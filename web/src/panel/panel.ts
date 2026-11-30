@@ -10,6 +10,7 @@ import type { Estado } from '../api';
 import { columnas, horizontales } from './graficas';
 import { MESES_TXT } from './catalogo';
 import { vistaAjustes } from './ajustes';
+import { leyendaUnidades, tipoUnidad } from './tipos_unidad';
 import { entregarPdf, partePdf } from './pdf';
 import { activarImportar, paseDeLista, tarjetaImportar, vistaCaptura, vistaInformes, vistaMando, vistaServicio, vistaServicios, type Ctx } from './mando';
 import { pararCampo, vistaCampo } from './campo';
@@ -262,21 +263,38 @@ const ctx: Ctx = {
 // Jerarquía: 1) lo que hay que atender (izquierda, arriba) · 2) el mapa (centro, lo más grande)
 // · 3) contexto: clima y riesgo, unidades y pendientes (derecha, compacto).
 // Vista de 1 mapa (todo junto, con capas) o de 2 mapas (servicios y reportes | unidades y oficiales); tema oscuro o claro.
-type PrefTablero = { modo: 'uno' | 'dos'; tema: 'oscuro' | 'claro' };
+type PrefTablero = { modo: 'uno' | 'dos'; tema: 'oscuro' | 'claro'; base: 'calles' | 'topo' | 'satelite' };
 const PREF_TB = 'simub-tablero';
 function prefTablero(): PrefTablero {
-  try { const p = JSON.parse(localStorage.getItem(PREF_TB) ?? '{}'); return { modo: p.modo === 'dos' ? 'dos' : 'uno', tema: p.tema === 'claro' ? 'claro' : 'oscuro' }; }
-  catch { return { modo: 'uno', tema: 'oscuro' }; }
+  try { const p = JSON.parse(localStorage.getItem(PREF_TB) ?? '{}');
+    return { modo: p.modo === 'dos' ? 'dos' : 'uno', tema: p.tema === 'claro' ? 'claro' : 'oscuro', base: ['topo', 'satelite'].includes(p.base) ? p.base : 'calles' }; }
+  catch { return { modo: 'uno', tema: 'oscuro', base: 'calles' }; }
 }
 function guardarPrefTablero(p: PrefTablero) { try { localStorage.setItem(PREF_TB, JSON.stringify(p)); } catch { /* sin almacenamiento */ } }
+
+// Mapas base del tablero: calles (OpenStreetMap), topográfico con relieve y curvas de nivel (OpenTopoMap) y satélite (Esri).
+const BASES_TB = {
+  calles: { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', o: { maxZoom: 19, attribution: '© OpenStreetMap' } },
+  topo: { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', o: { maxZoom: 17, attribution: '© OpenStreetMap · © OpenTopoMap (CC-BY-SA)' } },
+  satelite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', o: { maxZoom: 19, attribution: 'Esri' } },
+} as const;
+const IC_TB = {
+  uno: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/></svg>',
+  dos: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="9" height="16" rx="2"/><rect x="13" y="4" width="9" height="16" rx="2"/></svg>',
+  oscuro: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  claro: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  calles: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 3 5 21M15 3l4 18M12 5v2M12 11v2M12 17v2"/></svg>',
+  topo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M2 20 9 8l4 6 3-4 6 10z"/></svg>',
+  satelite: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+};
 
 function vistaGuardia() {
   document.body.classList.add('modo-guardia');
   const pref = prefTablero();
-  const seg = (id: string, ops: [string, string][], val: string) => `<div class="tg-seg" role="group" id="${id}">${ops.map(([v, t]) =>
-    `<button type="button" data-v="${v}" aria-pressed="${v === val}">${t}</button>`).join('')}</div>`;
+  const seg = (id: string, etq: string, ops: [keyof typeof IC_TB, string][], val: string) => `<div class="tg-seg" role="group" aria-label="${etq}" id="${id}">${ops.map(([v, t]) =>
+    `<button type="button" data-v="${v}" aria-pressed="${v === val}" title="${t}" aria-label="${t}">${IC_TB[v]}</button>`).join('')}</div>`;
   raiz.innerHTML = `
-  <div class="tb tg ${pref.tema}" id="tg">
+  <div class="tb tg ${pref.tema} base-${pref.base}" id="tg">
     <header class="tg-barra">
       <div class="tg-marca"><img src="${BASE}escudo-192.png" alt=""><div><b>Tablero de guardia</b><span id="tb-red">Conectando…</span></div></div>
       <div class="tg-cont" id="tg-cont" aria-live="polite"></div>
@@ -285,8 +303,9 @@ function vistaGuardia() {
       <div class="tg-acc">
         <button class="btn tg-btn tg-sirena" id="g-activar">${I.campana(16)} Activar sirena</button>
         <button class="btn tg-btn" id="g-silencio" hidden>Silenciar 1 min</button>
-        ${seg('tg-modo', [['uno', '1 mapa'], ['dos', '2 mapas']], pref.modo)}
-        ${seg('tg-tema', [['oscuro', 'Oscuro'], ['claro', 'Claro']], pref.tema)}
+        ${seg('tg-modo', 'Número de mapas', [['uno', 'Un mapa con todas las capas'], ['dos', 'Dos mapas: servicios | unidades y oficiales']], pref.modo)}
+        ${seg('tg-base', 'Tipo de mapa', [['calles', 'Mapa de calles'], ['topo', 'Topográfico: relieve y curvas de nivel'], ['satelite', 'Satélite']], pref.base)}
+        ${seg('tg-tema', 'Tema', [['oscuro', 'Tema oscuro'], ['claro', 'Tema claro']], pref.tema)}
         <details class="tg-mas"><summary class="btn tg-btn">Más</summary><div>
           <button class="btn tg-btn" id="g-probar">Probar sirena</button>
           <button class="btn tg-btn" id="g-pantalla">Pantalla completa</button>
@@ -299,7 +318,7 @@ function vistaGuardia() {
       <section class="tg-mapas ${pref.modo}" id="tg-mapas"></section>
       <section class="tg-der">
         <div class="tg-panel" id="tb-clima"><div class="tg-sin">Cargando clima…</div></div>
-        <div class="tg-panel"><h2>Unidades <em class="tg-neutro" id="tg-ud-n"></em></h2><div class="tg-ubar" id="tg-ubar"></div><div class="tg-unidades" id="tb-unid"></div></div>
+        <div class="tg-panel"><h2>Unidades <em class="tg-neutro" id="tg-ud-n"></em></h2><div class="tg-unidades" id="tb-unid"></div><div id="tg-ley-ud"></div></div>
         <div class="tg-panel tg-crece"><h2>Pendientes del turno</h2><ul class="tg-avisos" id="tb-avisos"></ul></div>
       </section>
     </main>
@@ -316,6 +335,11 @@ function vistaGuardia() {
   let capas: Capas; let encuadrar = true;
   const visibles = { rep: true, serv: true, unid: true, ofi: true };
   const leyenda = `<div class="tg-ley"><span><i class="tg-l-rep"></i>Reporte de la app</span><span><i class="tg-l-serv"></i>Servicio</span><span><i class="tg-l-unid"></i>Unidad</span><span><i class="tg-l-ofi"></i>Oficial</span></div>`;
+  const bases = new Map<L.Map, L.TileLayer>();
+  const ponerBase = (m: L.Map) => {
+    bases.get(m)?.remove(); m.attributionControl.setPrefix(false);
+    const b = BASES_TB[pref.base]; const capa = L.tileLayer(b.url, { ...b.o, subdomains: 'abc' }).addTo(m); capa.bringToBack(); bases.set(m, capa);
+  };
   const montarMapas = (modo: PrefTablero['modo']) => {
     if (mapa) { mapa.remove(); mapa = null; } if (mapa2) { mapa2.remove(); mapa2 = null; }
     const cont = $('tg-mapas'); cont.className = `tg-mapas ${modo}`;
@@ -325,7 +349,7 @@ function vistaGuardia() {
           <div id="mapa"></div>${leyenda}</div>`
       : `<div class="tg-mapa"><div class="tg-mapa-cab"><h2>Servicios y reportes de la app</h2></div><div id="mapa"></div></div>
          <div class="tg-mapa"><div class="tg-mapa-cab"><h2>Unidades y oficiales en territorio</h2></div><div id="mapa2"></div></div>`;
-    mapa = L.map('mapa', { zoomControl: true }).setView([21.019, -101.257], 13); capaBase(mapa);
+    mapa = L.map('mapa', { zoomControl: true }).setView([21.019, -101.257], 13); ponerBase(mapa);
     if (modo === 'uno') {
       capas = { rep: L.layerGroup(), serv: L.layerGroup(), unid: L.layerGroup(), ofi: L.layerGroup(), ctx: null };
       (Object.keys(visibles) as (keyof typeof visibles)[]).forEach((k) => { if (visibles[k]) capas[k].addTo(mapa!); });
@@ -335,7 +359,7 @@ function vistaGuardia() {
         visibles[k] ? capas[k].addTo(mapa) : capas[k].remove();
       });
     } else {
-      mapa2 = L.map('mapa2', { zoomControl: true }).setView([21.019, -101.257], 13); capaBase(mapa2);
+      mapa2 = L.map('mapa2', { zoomControl: true }).setView([21.019, -101.257], 13); ponerBase(mapa2);
       capas = { rep: L.layerGroup().addTo(mapa), serv: L.layerGroup().addTo(mapa), unid: L.layerGroup().addTo(mapa2), ofi: L.layerGroup().addTo(mapa2), ctx: L.layerGroup().addTo(mapa2) };
     }
     encuadrar = true;
@@ -347,7 +371,9 @@ function vistaGuardia() {
     $(id).querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); fn(b.dataset.v!);
   });
   elegir('tg-modo', (v) => { pref.modo = v as PrefTablero['modo']; guardarPrefTablero(pref); montarMapas(pref.modo); cargar(); avisarVentanas(); });
-  elegir('tg-tema', (v) => { pref.tema = v as PrefTablero['tema']; guardarPrefTablero(pref); $('tg').className = `tb tg ${pref.tema}`; });
+  const clases = () => { $('tg').className = `tb tg ${pref.tema} base-${pref.base}`; };
+  elegir('tg-tema', (v) => { pref.tema = v as PrefTablero['tema']; guardarPrefTablero(pref); clases(); });
+  elegir('tg-base', (v) => { pref.base = v as PrefTablero['base']; guardarPrefTablero(pref); clases(); [mapa, mapa2].forEach((m) => { if (m) ponerBase(m); }); });
 
   let activado = false;
   $('g-activar').addEventListener('click', () => {
@@ -384,7 +410,7 @@ function vistaGuardia() {
     document.title = nuevos.length ? `(${nuevos.length}) NUEVO · SIMUB` : 'SIMUB · Tablero de guardia';
     const g = m?.guardia, uds = m?.unidades ?? [], servs = m?.servicios ?? [], pos = m?.posiciones ?? [];
     const oficiales = pos.filter((p) => p.tipo === 'oficial').length;
-    $('tb-turno').innerHTML = g ? `<em class="tg-pill ${g.turno === 'dia' ? 'dia' : 'noche'}">${g.turno === 'dia' ? 'Día' : 'Noche'}</em>
+    $('tb-turno').innerHTML = g ? `<em class="tg-pill ${g.turno === 'dia' ? 'tg-dia' : 'tg-noche'}">${g.turno === 'dia' ? 'Día' : 'Noche'}</em>
       <span>Jefe <b>${esc(g.jefe ?? 'sin registrar')}</b> · ${g.personal.length} en lista</span>` : '';
 
     // ------------------------------------------------ contadores compactos (sin repetir lo que ya está a la derecha)
@@ -429,9 +455,11 @@ function vistaGuardia() {
     // ------------------------------------------------ unidades: barra de disponibilidad + fichas
     const disp = uds.filter((u) => u.estado === 'disponible').length, enSv = uds.filter((u) => u.estado === 'en_servicio').length, fuera = uds.length - disp - enSv;
     const udn = $('tg-ud-n'); udn.textContent = uds.length ? `${disp}/${uds.length} listas` : ''; udn.className = disp === 0 ? '' : 'tg-neutro';
-    $('tg-ubar').innerHTML = barra([{ n: disp, cls: 'u-disp', t: 'Disponibles' }, { n: enSv, cls: 'u-serv', t: 'En servicio' }, { n: fuera, cls: 'u-fuera', t: 'Fuera de servicio' }]);
-    $('tb-unid').innerHTML = uds.map((u) => `<span class="tg-u ${u.estado}" title="${esc(u.tipo ?? '')}${u.estado === 'en_servicio' ? ` · servicio #${u.folio ?? ''}` : ''}">${esc(u.nombre)}${u.estado === 'en_servicio' && u.folio ? `<small>#${u.folio}</small>` : ''}</span>`).join('')
+    udn.title = `${disp} disponibles · ${enSv} en servicio · ${fuera} fuera de servicio`;
+    $('tb-unid').innerHTML = uds.map((u) => { const tp = tipoUnidad(u.nombre);
+      return `<span class="tg-u ${u.estado}" title="${esc(tp.txt)}${u.tipo ? ` · ${esc(u.tipo)}` : ''}${u.estado === 'en_servicio' ? ` · servicio #${u.folio ?? ''}` : u.estado === 'fuera_servicio' ? ' · fuera de servicio' : ' · disponible'}">${tp.ic(14)}${esc(u.nombre)}${u.estado === 'en_servicio' && u.folio ? `<small>#${u.folio}</small>` : ''}</span>`; }).join('')
       || '<span class="tg-sin">Sin unidades registradas</span>';
+    const ley = document.getElementById('tg-ley-ud'); if (ley && !ley.innerHTML) ley.innerHTML = leyendaUnidades(uds.map((u) => u.nombre));
 
     // ------------------------------------------------ pendientes
     const al = m?.alertas, porAgendar = vs.filter((v) => v.estado === 'solicitada').length;
@@ -460,7 +488,7 @@ function vistaGuardia() {
     for (const p of pos) {
       const of = p.tipo === 'oficial', mi = Math.round((Date.now() - +new Date(p.en)) / 60000);
       L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [80, 24], iconAnchor: [40, 12],
-        html: `<span class="pin-unidad ${of ? 'oficial' : ''} ${mi > 10 ? 'viejo' : ''}">${esc(p.unidad)}</span>` }) }).addTo(of ? capas.ofi : capas.unid)
+        html: `<span class="pin-unidad ${of ? 'oficial' : ''} ${mi > 10 ? 'viejo' : ''}">${of ? '' : tipoUnidad(p.unidad).ic(12)}${esc(p.unidad)}</span>` }) }).addTo(of ? capas.ofi : capas.unid)
         .bindPopup(`<b>${esc(p.unidad)}</b>${p.autor ? `<br>${esc(p.autor)}` : ''}<br>${p.folio ? `Servicio #${p.folio}${p.clase ? ` · ${esc(p.clase)}` : ''}` : 'Sin servicio asignado'}<br><small>Hace ${mi} min${p.precision_m ? ` · ±${p.precision_m} m` : ''}</small>`);
       (mapa2 ? pts2 : pts).push([p.lat, p.lon]);
     }
