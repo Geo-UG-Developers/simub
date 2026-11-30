@@ -259,49 +259,97 @@ const ctx: Ctx = {
 };
 
 // ================================================================ TABLERO DE GUARDIA
+// Jerarquía: 1) lo que hay que atender (izquierda, arriba) · 2) el mapa (centro, lo más grande)
+// · 3) contexto: clima y riesgo, unidades y pendientes (derecha, compacto).
+// Vista de 1 mapa (todo junto, con capas) o de 2 mapas (servicios y reportes | unidades y oficiales); tema oscuro o claro.
+type PrefTablero = { modo: 'uno' | 'dos'; tema: 'oscuro' | 'claro' };
+const PREF_TB = 'simub-tablero';
+function prefTablero(): PrefTablero {
+  try { const p = JSON.parse(localStorage.getItem(PREF_TB) ?? '{}'); return { modo: p.modo === 'dos' ? 'dos' : 'uno', tema: p.tema === 'claro' ? 'claro' : 'oscuro' }; }
+  catch { return { modo: 'uno', tema: 'oscuro' }; }
+}
+function guardarPrefTablero(p: PrefTablero) { try { localStorage.setItem(PREF_TB, JSON.stringify(p)); } catch { /* sin almacenamiento */ } }
+
 function vistaGuardia() {
   document.body.classList.add('modo-guardia');
+  const pref = prefTablero();
+  const seg = (id: string, ops: [string, string][], val: string) => `<div class="tg-seg" role="group" id="${id}">${ops.map(([v, t]) =>
+    `<button type="button" data-v="${v}" aria-pressed="${v === val}">${t}</button>`).join('')}</div>`;
   raiz.innerHTML = `
-  <div class="tb">
-    <header class="tb-barra">
-      <div class="tb-marca"><img src="${BASE}escudo-192.png" alt=""><div><b>SIMUB · Tablero de guardia</b><span id="tb-red">Conectando…</span></div></div>
-      <div class="tb-turno" id="tb-turno"></div>
-      <div class="tb-hora"><b id="tb-reloj"></b><span id="tb-fecha"></span></div>
-      <div class="tb-acciones">
-        <button class="btn tb-btn tb-activar" id="g-activar">${I.campana(18)} Activar sirena</button>
-        <button class="btn tb-btn" id="g-silencio" hidden>Silenciar 1 min</button>
-        <button class="btn tb-btn" id="g-probar">Probar</button>
-        <button class="btn tb-btn" id="g-pantalla">Pantalla completa</button>
-        <button class="btn tb-btn" id="g-turno">Cambio de turno</button>
-        <a class="btn tb-btn" href="#mando">Salir</a></div>
+  <div class="tb tg ${pref.tema}" id="tg">
+    <header class="tg-barra">
+      <div class="tg-marca"><img src="${BASE}escudo-192.png" alt=""><div><b>Tablero de guardia</b><span id="tb-red">Conectando…</span></div></div>
+      <div class="tg-cont" id="tg-cont" aria-live="polite"></div>
+      <div class="tg-turno" id="tb-turno"></div>
+      <div class="tg-hora"><b id="tb-reloj"></b><span id="tb-fecha"></span></div>
+      <div class="tg-acc">
+        <button class="btn tg-btn tg-sirena" id="g-activar">${I.campana(16)} Activar sirena</button>
+        <button class="btn tg-btn" id="g-silencio" hidden>Silenciar 1 min</button>
+        ${seg('tg-modo', [['uno', '1 mapa'], ['dos', '2 mapas']], pref.modo)}
+        ${seg('tg-tema', [['oscuro', 'Oscuro'], ['claro', 'Claro']], pref.tema)}
+        <details class="tg-mas"><summary class="btn tg-btn">Más</summary><div>
+          <button class="btn tg-btn" id="g-probar">Probar sirena</button>
+          <button class="btn tg-btn" id="g-pantalla">Pantalla completa</button>
+          <button class="btn tg-btn" id="g-turno">Cambio de turno</button>
+          <a class="btn tg-btn" href="#mando">Salir del tablero</a></div></details>
+      </div>
     </header>
-    <section class="tb-kpis" id="tb-kpis" aria-live="polite"></section>
-    <main class="tb-grid">
-      <section class="tb-col">
-        <div class="tb-panel tb-crece"><h2>Reportes de la app <em id="tb-n-rep"></em></h2><div class="tb-lista" id="g-lista"></div></div>
-        <div class="tb-panel tb-crece"><h2>Servicios activos <em id="tb-n-serv"></em></h2><div class="tb-lista" id="tb-serv"></div></div>
-      </section>
-      <section class="tb-mapas">
-        <div class="tb-mapa"><h2>Emergencias</h2><div id="mapa"></div></div>
-        <div class="tb-mapa"><h2>Unidades y oficiales en territorio <em id="g-terr-n"></em></h2><div id="mapa2"></div></div>
-      </section>
-      <section class="tb-col">
-        <div class="tb-panel tb-clima" id="tb-clima"><div class="tb-sin">Cargando clima…</div></div>
-        <div class="tb-panel"><h2>Unidades</h2><div class="tb-unidades" id="tb-unid"></div></div>
-        <div class="tb-panel"><h2>Pendientes del turno</h2><ul class="tb-avisos" id="tb-avisos"></ul></div>
+    <main class="tg-grid">
+      <section class="tg-panel tg-atender" aria-label="Por atender"><h2>Por atender <em id="tg-n"></em></h2><div class="tg-lista" id="tg-lista"></div></section>
+      <section class="tg-mapas ${pref.modo}" id="tg-mapas"></section>
+      <section class="tg-der">
+        <div class="tg-panel" id="tb-clima"><div class="tg-sin">Cargando clima…</div></div>
+        <div class="tg-panel"><h2>Unidades <em class="tg-neutro" id="tg-ud-n"></em></h2><div class="tg-ubar" id="tg-ubar"></div><div class="tg-unidades" id="tb-unid"></div></div>
+        <div class="tg-panel tg-crece"><h2>Pendientes del turno</h2><ul class="tg-avisos" id="tb-avisos"></ul></div>
       </section>
     </main>
   </div>`;
   const pintarReloj = () => {
     const d = new Date(), r = document.getElementById('tb-reloj'), f = document.getElementById('tb-fecha');
-    if (r) r.textContent = d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-    if (f) { const t = d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }); f.textContent = t[0].toUpperCase() + t.slice(1); }
+    if (r) r.textContent = d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
+    if (f) { const t = d.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }); f.textContent = t[0].toUpperCase() + t.slice(1); }
   };
   pintarReloj(); reloj = window.setInterval(pintarReloj, 1000);
-  mapa = L.map('mapa', { zoomControl: true }).setView([21.019, -101.257], 13); capaBase(mapa);
-  mapa2 = L.map('mapa2', { zoomControl: true }).setView([21.019, -101.257], 13); capaBase(mapa2);
-  const capa = L.layerGroup().addTo(mapa), capaServ = L.layerGroup().addTo(mapa), capa2 = L.layerGroup().addTo(mapa2);
-  let activado = false, primeraVez = true, primera2 = true;
+
+  // ------------------------------------------------ mapas: 1 (todo con capas) o 2 (servicios | territorio)
+  type Capas = { rep: L.LayerGroup; serv: L.LayerGroup; unid: L.LayerGroup; ofi: L.LayerGroup; ctx: L.LayerGroup | null };
+  let capas: Capas; let encuadrar = true;
+  const visibles = { rep: true, serv: true, unid: true, ofi: true };
+  const leyenda = `<div class="tg-ley"><span><i class="tg-l-rep"></i>Reporte de la app</span><span><i class="tg-l-serv"></i>Servicio</span><span><i class="tg-l-unid"></i>Unidad</span><span><i class="tg-l-ofi"></i>Oficial</span></div>`;
+  const montarMapas = (modo: PrefTablero['modo']) => {
+    if (mapa) { mapa.remove(); mapa = null; } if (mapa2) { mapa2.remove(); mapa2 = null; }
+    const cont = $('tg-mapas'); cont.className = `tg-mapas ${modo}`;
+    cont.innerHTML = modo === 'uno'
+      ? `<div class="tg-mapa"><div class="tg-mapa-cab"><h2>Vista general de la ciudad</h2><div class="tg-capas" id="tg-capas">${(['rep', 'serv', 'unid', 'ofi'] as const).map((k) =>
+          `<button type="button" data-capa="${k}" aria-pressed="${visibles[k]}"><i class="tg-l-${k}"></i>${{ rep: 'Reportes', serv: 'Servicios', unid: 'Unidades', ofi: 'Oficiales' }[k]}</button>`).join('')}</div></div>
+          <div id="mapa"></div>${leyenda}</div>`
+      : `<div class="tg-mapa"><div class="tg-mapa-cab"><h2>Servicios y reportes de la app</h2></div><div id="mapa"></div></div>
+         <div class="tg-mapa"><div class="tg-mapa-cab"><h2>Unidades y oficiales en territorio</h2></div><div id="mapa2"></div></div>`;
+    mapa = L.map('mapa', { zoomControl: true }).setView([21.019, -101.257], 13); capaBase(mapa);
+    if (modo === 'uno') {
+      capas = { rep: L.layerGroup(), serv: L.layerGroup(), unid: L.layerGroup(), ofi: L.layerGroup(), ctx: null };
+      (Object.keys(visibles) as (keyof typeof visibles)[]).forEach((k) => { if (visibles[k]) capas[k].addTo(mapa!); });
+      $('tg-capas').addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-capa]'); if (!b || !mapa) return;
+        const k = b.dataset.capa as keyof typeof visibles; visibles[k] = !visibles[k]; b.setAttribute('aria-pressed', String(visibles[k]));
+        visibles[k] ? capas[k].addTo(mapa) : capas[k].remove();
+      });
+    } else {
+      mapa2 = L.map('mapa2', { zoomControl: true }).setView([21.019, -101.257], 13); capaBase(mapa2);
+      capas = { rep: L.layerGroup().addTo(mapa), serv: L.layerGroup().addTo(mapa), unid: L.layerGroup().addTo(mapa2), ofi: L.layerGroup().addTo(mapa2), ctx: L.layerGroup().addTo(mapa2) };
+    }
+    encuadrar = true;
+  };
+  montarMapas(pref.modo);
+
+  const elegir = (id: string, fn: (v: string) => void) => $(id).addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-v]'); if (!b) return;
+    $(id).querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); fn(b.dataset.v!);
+  });
+  elegir('tg-modo', (v) => { pref.modo = v as PrefTablero['modo']; guardarPrefTablero(pref); montarMapas(pref.modo); cargar(); avisarVentanas(); });
+  elegir('tg-tema', (v) => { pref.tema = v as PrefTablero['tema']; guardarPrefTablero(pref); $('tg').className = `tb tg ${pref.tema}`; });
+
+  let activado = false;
   $('g-activar').addEventListener('click', () => {
     alarma.activar(); pantallaEncendida(); activado = true;
     $('g-activar').hidden = true; $('g-silencio').hidden = false; aviso('Sirena activa: sonará con cada reporte nuevo hasta que alguien toque «Enterado».');
@@ -311,91 +359,116 @@ function vistaGuardia() {
   $('g-turno').addEventListener('click', () => ctx.turno());
   $('g-probar').addEventListener('click', () => { alarma.probar(); aviso('Si no se oye fuerte, sube el volumen o conecta una bocina.'); });
   $('g-pantalla').addEventListener('click', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); });
-  let riesgo: { txt: string; cls: string; n: number } | null = null;
   let CATN: Record<string, { nombre: string; color: string }> = {};
   tabla<{ id: string; nombre: string; color: string }>('catalogo_servicios', 'orden').then((xs) => { CATN = Object.fromEntries(xs.map((x) => [x.id, x])); }).catch(() => {});
-  const pintarClima = async () => {
-    const k = await clima(); const e = document.getElementById('tb-clima'); if (!e) return;
-    e.innerHTML = climaTablero(k);
-    if (k) { const r = regla303030(k); riesgo = { txt: r.nivel.txt, cls: r.nivel.cls, n: r.n }; }
-  };
+  const pintarClima = async () => { const k = await clima(); const e = document.getElementById('tb-clima'); if (e) e.innerHTML = climaTablero(k); };
   pintarClima(); ctx.ciclo(pintarClima, 15 * 60000);
-  const HITO_SIG: [keyof Mando['servicios'][number], string][] = [['h_despacho', 'Por despachar'], ['h_llegada', 'En camino'], ['h_disponible', 'En la escena'], ['h_base', 'Regresando']];
+
+  // etapas de un servicio, en orden: la primera que falta es donde va
+  const ETAPAS: { k: keyof Mando['servicios'][number]; txt: string; cls: string }[] = [
+    { k: 'h_despacho', txt: 'Por despachar', cls: 'e0' }, { k: 'h_llegada', txt: 'En camino', cls: 'e1' },
+    { k: 'h_disponible', txt: 'En la escena', cls: 'e2' }, { k: 'h_base', txt: 'Regresando', cls: 'e3' }];
+  const etapa = (sv: Mando['servicios'][number]) => ETAPAS.find((x) => !sv[x.k]) ?? { txt: 'En base', cls: 'e3' };
+  const tiempo = (mi: number) => mi < 60 ? `${mi}<small>m</small>` : `${Math.floor(mi / 60)}<small>h</small>${String(mi % 60).padStart(2, '0')}`;
+  const barra = (partes: { n: number; cls: string; t: string }[], total = partes.reduce((s, p) => s + p.n, 0)) =>
+    total ? partes.filter((p) => p.n).map((p) => `<i class="${p.cls}" style="flex:${p.n}" title="${p.t}: ${p.n}"></i>`).join('') : '<i class="vacia"></i>';
+
   const cargar = async () => {
     let xs: Reporte[], vs: Revision[], m: Mando | null;
     try { [xs, vs, m] = await Promise.all([reportes(new Date(Date.now() - 864e5)), revisiones(new Date(Date.now() - 864e5)), mando().catch(() => null)]); }
-    catch { $('tb-red').innerHTML = '<span class="tb-sin-red">SIN CONEXIÓN · revisa el internet</span>'; return; }
-    if (!document.getElementById('tb-kpis')) return;
-    $('tb-red').innerHTML = `<i class="tb-punto"></i> En línea · ${horaCorta(new Date().toISOString())}`;
+    catch { $('tb-red').innerHTML = '<span class="tg-sin-red">SIN CONEXIÓN · revisa el internet</span>'; return; }
+    if (!document.getElementById('tg-lista')) return;
+    $('tb-red').innerHTML = `<i class="tg-punto"></i> En línea · ${horaCorta(new Date().toISOString())}`;
     const activos = xs.filter((r) => !ES_CIERRE(r.estado)), nuevos = activos.filter((r) => r.estado === 'enviado');
     if (nuevos.length && activado) alarma.iniciar(); else alarma.parar();
     document.title = nuevos.length ? `(${nuevos.length}) NUEVO · SIMUB` : 'SIMUB · Tablero de guardia';
-    const g = m?.guardia, uds = m?.unidades ?? [], servs = m?.servicios ?? [];
-    $('tb-turno').innerHTML = g ? `<em class="tb-pill ${g.turno === 'dia' ? 'tb-dia' : 'tb-noche'}">Turno de ${g.turno === 'dia' ? 'día' : 'noche'}</em>
-      <span>Jefe de guardia <b>${esc(g.jefe ?? 'sin registrar')}</b> · ${g.personal.length} en pase de lista</span>` : '';
-    const disp = uds.filter((u) => u.estado === 'disponible').length, enSv = uds.filter((u) => u.estado === 'en_servicio').length, fuera = uds.filter((u) => u.estado === 'fuera_servicio').length;
-    const kpi = (etq: string, v: string, cls = '', sub = '') => `<div class="tb-kpi ${cls}"><span>${etq}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-    $('tb-kpis').innerHTML = kpi('Reportes sin ver', String(nuevos.length), nuevos.length ? 'alerta' : 'ok', nuevos.length ? 'Toca «Enterado»' : 'Todo atendido')
-      + kpi('Servicios activos', String(servs.length), servs.length ? 'activo' : '', `${m?.hoy ?? 0} servicios hoy`)
-      + kpi('Unidades disponibles', `${disp}/${uds.length}`, disp === 0 ? 'alerta' : disp <= 2 ? 'aviso' : 'ok', `${enSv} en servicio · ${fuera} fuera`)
-      + kpi('Riesgo de incendio', riesgo?.txt ?? '—', `riesgo ${riesgo?.cls ?? ''}`, riesgo ? `${riesgo.n} de 3 condiciones` : '')
-      + kpi('Oficiales en mapa', String((m?.posiciones ?? []).filter((p) => p.tipo === 'oficial').length), '', `${(m?.posiciones ?? []).length} posiciones en vivo`);
-    // reportes de la app
-    $('tb-n-rep').textContent = activos.length ? String(activos.length) : '';
-    $('g-lista').innerHTML = activos.length ? activos.map((r) => {
-      const f = FORMULARIOS[r.tipo], mi = minutos(r.creado_en);
-      const nivel = r.estado !== 'enviado' ? '' : mi >= 10 ? 'rojo' : mi >= 5 ? 'ambar' : 'verde';
-      return `<article class="tb-rep ${r.estado === 'enviado' ? 'nuevo' : ''}" style="--c:${f.color}">
-        <span class="tb-ic" style="background:${f.color}">${I[r.tipo](26)}</span>
-        <div class="tb-info"><b>${esc(f.nombre)}</b><span>${esc(r.folio)} · ${horaCorta(r.creado_en)}${r.referencia ? ` · ${esc(r.referencia)}` : ''}</span>
-          <small>${esc((r.detalles.resumen ?? []).slice(0, 2).join(' · '))}</small></div>
-        <div class="tb-der"><span class="tb-min ${nivel}">${mi}<small>min</small></span><em class="pill ${ESTADO[r.estado].cls}">${ESTADO[r.estado].txt}</em>
-          ${r.estado === 'enviado' ? `<button class="btn tb-enterado" data-ent="${r.id}">Enterado</button>` : ''}</div></article>`;
-    }).join('') : `<div class="tb-vacio">${I.check(34)}<b>Sin reportes activos</b><span>La sirena sonará con el siguiente.</span></div>`;
-    // servicios activos
-    $('tb-n-serv').textContent = servs.length ? String(servs.length) : '';
-    $('tb-serv').innerHTML = servs.length ? servs.map((sv) => {
-      const mi = minutos(sv.h_reporte ?? sv.creado_en), sig = HITO_SIG.find(([k]) => !sv[k]);
-      const t = mi < 60 ? `${mi}<small>min</small>` : `${Math.floor(mi / 60)}<small>h</small>${String(mi % 60).padStart(2, '0')}`;
-      const cl = CATN[sv.clasificacion];
-      return `<article class="tb-sv ${mi >= 120 ? 'largo' : ''}" style="--c:${cl?.color ?? '#888'}"><div class="tb-sv-cab"><b>#${sv.folio}</b><span class="tb-sv-cls">${sv.falsa_alarma ? 'FALSA ALARMA · ' : ''}${esc(cl?.nombre ?? sv.clasificacion)}</span><span class="tb-min">${t}</span></div>
-        <div class="tb-sv-lugar">${esc([sv.colonia, sv.lugar].filter(Boolean).join(', ') || 'Sin lugar')}</div>
-        <div class="tb-sv-pie">${sv.unidades.map((u) => `<i class="tb-u">${esc(u)}</i>`).join('') || '<i class="tb-u sin">Sin unidad</i>'}
-          <span class="tb-estado">${sig ? sig[1] : 'En base'}</span>${(sv.enviado_oficial ?? []).length ? `<span class="tb-ok">✔ ${esc(sv.enviado_oficial!.join(', '))}</span>` : '<span class="tb-falta">Sin oficial</span>'}</div></article>`;
-    }).join('') : `<div class="tb-vacio"><b>Sin servicios activos</b></div>`;
-    // unidades
-    $('tb-unid').innerHTML = uds.map((u) => `<div class="tb-unidad ${u.estado}" title="${esc(u.tipo ?? '')}"><b>${esc(u.nombre)}</b><small>${u.estado === 'en_servicio' ? `#${u.folio ?? ''}` : u.estado === 'fuera_servicio' ? 'Fuera' : 'Lista'}</small></div>`).join('')
-      || '<div class="tb-sin">Sin unidades registradas</div>';
-    // pendientes
+    const g = m?.guardia, uds = m?.unidades ?? [], servs = m?.servicios ?? [], pos = m?.posiciones ?? [];
+    const oficiales = pos.filter((p) => p.tipo === 'oficial').length;
+    $('tb-turno').innerHTML = g ? `<em class="tg-pill ${g.turno === 'dia' ? 'dia' : 'noche'}">${g.turno === 'dia' ? 'Día' : 'Noche'}</em>
+      <span>Jefe <b>${esc(g.jefe ?? 'sin registrar')}</b> · ${g.personal.length} en lista</span>` : '';
+
+    // ------------------------------------------------ contadores compactos (sin repetir lo que ya está a la derecha)
+    const porEtapa = ETAPAS.map((x) => ({ n: servs.filter((sv) => etapa(sv).cls === x.cls).length, cls: x.cls, t: x.txt }));
+    $('tg-cont').innerHTML = `
+      <div class="tg-c ${nuevos.length ? 'alerta' : 'ok'}" title="Reportes de la app que nadie ha marcado como vistos"><b>${nuevos.length}</b><span>sin ver</span></div>
+      <div class="tg-c" title="Servicios activos por etapa"><b>${servs.length}</b><span>activos</span><div class="tg-mini">${barra(porEtapa)}</div></div>
+      <div class="tg-c" title="Oficiales con ubicación en vivo"><b>${oficiales}</b><span>oficiales</span></div>`;
+
+    // ------------------------------------------------ lista única «por atender»: sin ver → reportes sin servicio → servicios
+    const deServicio = new Set(servs.map((s) => s.id));
+    const repSueltos = activos.filter((r) => !(r.servicio_id && deServicio.has(r.servicio_id)));
+    const deApp = new Set(activos.filter((r) => r.servicio_id).map((r) => r.servicio_id!));
+    const filaRep = (r: Reporte) => {
+      const f = FORMULARIOS[r.tipo], mi = minutos(r.creado_en), nuevo = r.estado === 'enviado';
+      const nivel = !nuevo ? '' : mi >= 10 ? 'rojo' : mi >= 5 ? 'ambar' : 'verde';
+      return `<article class="tg-fila ${nuevo ? 'nuevo' : ''}" style="--c:${f.color}">
+        <span class="tg-ic" style="background:${f.color}">${I[r.tipo](18)}</span>
+        <div class="tg-txt"><b>${esc(f.nombre)}</b><span>${esc(r.folio)}${r.referencia ? ` · ${esc(r.referencia)}` : ''}</span></div>
+        <span class="tg-min ${nivel}">${tiempo(mi)}</span>
+        ${nuevo ? `<button class="btn tg-enterado" data-ent="${r.id}">Enterado</button>` : `<em class="tg-et">${ESTADO[r.estado].txt}</em>`}</article>`;
+    };
+    const filaServ = (sv: Mando['servicios'][number]) => {
+      const mi = minutos(sv.h_reporte ?? sv.creado_en), cl = CATN[sv.clasificacion], e = etapa(sv);
+      const lugar = [sv.colonia, sv.lugar].filter(Boolean).join(', ') || 'Sin lugar';
+      return `<article class="tg-fila ${mi >= 120 ? 'largo' : ''}" style="--c:${cl?.color ?? '#888'}">
+        <span class="tg-ic folio">#${sv.folio}</span>
+        <div class="tg-txt"><b>${sv.falsa_alarma ? 'Falsa alarma · ' : ''}${esc(cl?.nombre ?? sv.clasificacion)}${deApp.has(sv.id) ? ' <i class="tg-app">app</i>' : ''}</b>
+          <span>${esc(lugar)}</span>
+          <span class="tg-unid">${sv.unidades.map((u) => `<i>${esc(u)}</i>`).join('') || '<i class="sin">Sin unidad</i>'}${(sv.enviado_oficial ?? []).length ? '' : '<i class="falta" title="No se ha enviado a ningún oficial">sin oficial</i>'}</span></div>
+        <span class="tg-min">${tiempo(mi)}</span><em class="tg-et ${e.cls}">${e.txt}</em></article>`;
+    };
+    const total = repSueltos.length + servs.length;
+    $('tg-n').textContent = total ? String(total) : '';
+    const grupo = (t: string, html: string) => html ? `<h3>${t}</h3>${html}` : '';
+    $('tg-lista').innerHTML = total
+      ? grupo('Reportes sin ver', nuevos.map(filaRep).join(''))
+        + grupo('Reportes en atención', repSueltos.filter((r) => r.estado !== 'enviado').map(filaRep).join(''))
+        + grupo('Servicios activos', servs.map(filaServ).join(''))
+      : `<div class="tg-vacio">${I.check(30)}<b>Nada por atender</b><span>La sirena sonará con el siguiente reporte.</span></div>`;
+
+    // ------------------------------------------------ unidades: barra de disponibilidad + fichas
+    const disp = uds.filter((u) => u.estado === 'disponible').length, enSv = uds.filter((u) => u.estado === 'en_servicio').length, fuera = uds.length - disp - enSv;
+    const udn = $('tg-ud-n'); udn.textContent = uds.length ? `${disp}/${uds.length} listas` : ''; udn.className = disp === 0 ? '' : 'tg-neutro';
+    $('tg-ubar').innerHTML = barra([{ n: disp, cls: 'u-disp', t: 'Disponibles' }, { n: enSv, cls: 'u-serv', t: 'En servicio' }, { n: fuera, cls: 'u-fuera', t: 'Fuera de servicio' }]);
+    $('tb-unid').innerHTML = uds.map((u) => `<span class="tg-u ${u.estado}" title="${esc(u.tipo ?? '')}${u.estado === 'en_servicio' ? ` · servicio #${u.folio ?? ''}` : ''}">${esc(u.nombre)}${u.estado === 'en_servicio' && u.folio ? `<small>#${u.folio}</small>` : ''}</span>`).join('')
+      || '<span class="tg-sin">Sin unidades registradas</span>';
+
+    // ------------------------------------------------ pendientes
     const al = m?.alertas, porAgendar = vs.filter((v) => v.estado === 'solicitada').length;
     const prox = vs.filter((v) => v.estado === 'confirmada' && v.fecha && new Date(v.fecha) > new Date()).sort((p, q) => p.fecha!.localeCompare(q.fecha!))[0];
     const avisos: string[] = [];
-    if (al?.sin_inspeccion.length) avisos.push(`<li class="aviso"><b>${al.sin_inspeccion.length}</b> unidad(es) sin revisión este turno: ${esc(al.sin_inspeccion.join(', '))}</li>`);
-    if (al?.sin_firma) avisos.push(`<li class="aviso"><b>${al.sin_firma}</b> parte(s) sin firma de más de 24 h</li>`);
+    if (al?.sin_inspeccion.length) avisos.push(`<li class="aviso"><b>${al.sin_inspeccion.length}</b> sin revisión: ${esc(al.sin_inspeccion.join(', '))}</li>`);
+    if (al?.sin_firma) avisos.push(`<li class="aviso"><b>${al.sin_firma}</b> parte(s) sin firma +24 h</li>`);
+    if (porAgendar) avisos.push(`<li class="aviso"><b>${porAgendar}</b> revisión(es) por agendar</li>`);
     if (al?.caducidades.length) avisos.push(`<li><b>${al.caducidades.length}</b> artículo(s) caducan en 30 días</li>`);
-    if (al?.mantenimiento.length) avisos.push(`<li>Mantenimiento próximo: ${esc(al.mantenimiento.map((x) => x.unidad).join(', '))}</li>`);
-    if (porAgendar) avisos.push(`<li class="aviso"><b>${porAgendar}</b> revisión(es) de seguridad por agendar</li>`);
-    if (prox) avisos.push(`<li>Próxima revisión: <b>${fecha(prox.fecha!)}</b>${prox.asignado ? ` · ${esc(prox.asignado)}` : ''}</li>`);
+    if (al?.mantenimiento.length) avisos.push(`<li>Mantenimiento: ${esc(al.mantenimiento.map((x) => x.unidad).join(', '))}</li>`);
+    if (prox) avisos.push(`<li>Próxima revisión <b>${fecha(prox.fecha!)}</b>${prox.asignado ? ` · ${esc(prox.asignado)}` : ''}</li>`);
     $('tb-avisos').innerHTML = avisos.join('') || '<li class="ok">Sin pendientes</li>';
-    // mapas
-    capa.clearLayers(); capaServ.clearLayers(); capa2.clearLayers();
+
+    // ------------------------------------------------ mapas
+    if (!mapa) return;
+    Object.values(capas).forEach((c) => c?.clearLayers());
     const pts: L.LatLngTuple[] = [], pts2: L.LatLngTuple[] = [];
-    for (const r of activos) { L.marker([r.lat, r.lon], { icon: pinTipo(r) }).addTo(capa).bindTooltip(`${FORMULARIOS[r.tipo].nombre} · ${esc(r.folio)}`); pts.push([r.lat, r.lon]); }
+    for (const r of activos) { L.marker([r.lat, r.lon], { icon: pinTipo(r) }).addTo(capas.rep).bindTooltip(`${FORMULARIOS[r.tipo].nombre} · ${esc(r.folio)}${r.referencia ? ` · ${esc(r.referencia)}` : ''}`); pts.push([r.lat, r.lon]); }
     for (const sv of servs.filter((x) => x.lat != null)) {
-      L.circleMarker([sv.lat!, sv.lon!], { radius: 11, color: '#fff', weight: 3, fillColor: '#E0453A', fillOpacity: .95 }).addTo(capaServ).bindTooltip(`Servicio #${sv.folio} · ${esc(sv.colonia ?? '')}`);
-      L.circleMarker([sv.lat!, sv.lon!], { radius: 8, color: '#E0453A', weight: 2, fillOpacity: 0 }).addTo(capa2).bindTooltip(`Servicio #${sv.folio}`);
+      const cl = CATN[sv.clasificacion];
+      L.marker([sv.lat!, sv.lon!], { icon: L.divIcon({ className: '', iconSize: [46, 22], iconAnchor: [23, 11], html: `<span class="pin-serv" style="--c:${cl?.color ?? '#E0453A'}">#${sv.folio}</span>` }) })
+        .addTo(capas.serv).bindTooltip(`Servicio #${sv.folio} · ${esc(cl?.nombre ?? '')} · ${esc(sv.colonia ?? '')} · ${etapa(sv).txt}`);
+      if (capas.ctx) L.circleMarker([sv.lat!, sv.lon!], { radius: 9, color: '#E0453A', weight: 2, fillOpacity: 0 }).addTo(capas.ctx).bindTooltip(`Servicio #${sv.folio}`);
       pts.push([sv.lat!, sv.lon!]); pts2.push([sv.lat!, sv.lon!]);
     }
-    for (const p of m?.posiciones ?? []) {
+    for (const p of pos) {
       const of = p.tipo === 'oficial', mi = Math.round((Date.now() - +new Date(p.en)) / 60000);
       L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [80, 24], iconAnchor: [40, 12],
-        html: `<span class="pin-unidad ${of ? 'oficial' : ''} ${mi > 10 ? 'viejo' : ''}">${esc(p.unidad)}</span>` }) }).addTo(capa2)
+        html: `<span class="pin-unidad ${of ? 'oficial' : ''} ${mi > 10 ? 'viejo' : ''}">${esc(p.unidad)}</span>` }) }).addTo(of ? capas.ofi : capas.unid)
         .bindPopup(`<b>${esc(p.unidad)}</b>${p.autor ? `<br>${esc(p.autor)}` : ''}<br>${p.folio ? `Servicio #${p.folio}${p.clase ? ` · ${esc(p.clase)}` : ''}` : 'Sin servicio asignado'}<br><small>Hace ${mi} min${p.precision_m ? ` · ±${p.precision_m} m` : ''}</small>`);
-      pts2.push([p.lat, p.lon]);
+      (mapa2 ? pts2 : pts).push([p.lat, p.lon]);
     }
-    const e = document.getElementById('g-terr-n'); if (e) e.textContent = `${(m?.posiciones ?? []).length} en vivo`;
-    if (pts.length && primeraVez) { mapa?.fitBounds(L.latLngBounds(pts).pad(0.4), { maxZoom: 15 }); primeraVez = false; }
-    if (pts2.length && primera2) { mapa2?.fitBounds(L.latLngBounds(pts2).pad(0.3), { maxZoom: 15 }); primera2 = false; }
+    if (encuadrar) {
+      if (pts.length) mapa.fitBounds(L.latLngBounds(pts).pad(0.35), { maxZoom: 15 });
+      if (mapa2 && pts2.length) mapa2.fitBounds(L.latLngBounds(pts2).pad(0.3), { maxZoom: 15 });
+      encuadrar = false;
+    }
     raiz.querySelectorAll<HTMLButtonElement>('[data-ent]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true; b.textContent = 'Marcando…';
       try { await accion({ accion: 'estado', reporte: b.dataset.ent, estado: 'visto' }); aviso('Marcado como visto. Ya se le avisó a quien reportó.'); avisarVentanas(); }
