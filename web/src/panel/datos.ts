@@ -1,4 +1,5 @@
 // Datos del panel de la estación. Sesión propia (correo y contraseña).
+import { tokenCaptcha } from '../captcha';
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL, type Estado, type EstadoRevision } from '../api';
 import type { Tipo } from '../formularios';
@@ -196,18 +197,20 @@ export async function urlsEvidencias(rutas: string[]): Promise<string[]> {
 }
 
 // ---------------------------------------------------------------- acceso con límite de intentos (función «acceso»)
-export type ResultadoAcceso = { ok: true; user_id: string } | { ok: false; error: 'credenciales' | 'bloqueado' | 'red' | 'servidor' | 'demasiadas'; restantes?: number };
+export type ResultadoAcceso = { ok: true; user_id: string } | { ok: false; error: 'credenciales' | 'bloqueado' | 'red' | 'servidor' | 'demasiadas' | 'captcha'; restantes?: number };
 /** Entra con correo y contraseña pasando por el servidor (5 intentos fallidos → bloqueo de 30 min y aviso al Admin. Maestro; 20 intentos por conexión en 15 min). */
 export async function entrar(email: string, clave: string, cliente = dbp): Promise<ResultadoAcceso> {
+  const captcha = await tokenCaptcha();
   let r: Response;
   try {
     r = await fetch(`${SUPABASE_URL}/functions/v1/acceso`, { method: 'POST',
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), password: clave }) });
+      body: JSON.stringify({ email: email.trim(), password: clave, captcha }) });
   } catch { return { ok: false, error: 'red' }; }
   const j = await r.json().catch(() => ({}));
   if (r.status === 423) return { ok: false, error: 'bloqueado' };
   if (r.status === 429) return { ok: false, error: 'demasiadas' };
+  if (j.error === 'captcha') return { ok: false, error: 'captcha' };
   if (r.status === 401) return { ok: false, error: 'credenciales', restantes: j.restantes };
   if (!r.ok || !j.sesion?.access_token) return { ok: false, error: 'servidor' };
   const { data, error } = await cliente.auth.setSession({ access_token: j.sesion.access_token, refresh_token: j.sesion.refresh_token });
@@ -216,6 +219,7 @@ export async function entrar(email: string, clave: string, cliente = dbp): Promi
 export const textoAcceso = (r: ResultadoAcceso) => r.ok ? '' : r.error === 'bloqueado'
   ? 'Cuenta bloqueada 30 minutos por 5 intentos fallidos. Se avisó al Admin. Maestro; él puede desbloquearla en Ajustes.'
   : r.error === 'credenciales' ? `Correo o contraseña incorrectos.${r.restantes != null ? ` Quedan ${r.restantes} intento(s) antes del bloqueo.` : ''}`
+  : r.error === 'captcha' ? 'No se pudo comprobar que eres una persona (captcha). Recarga la página e intenta de nuevo.'
   : r.error === 'demasiadas' ? 'Demasiados intentos desde esta conexión. Espera 15 minutos.'
   : r.error === 'red' ? 'Sin conexión. Revisa el internet.' : 'No se pudo verificar. Intenta de nuevo.';
 

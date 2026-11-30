@@ -1,4 +1,5 @@
 // Conexión con el servidor de SIMUB (Supabase).
+import { tokenCaptcha } from './captcha';
 import { createClient } from '@supabase/supabase-js';
 import type { Tipo } from './formularios';
 
@@ -37,7 +38,8 @@ export interface InfoPublica {
 export async function asegurarSesion(): Promise<string> {
   const { data } = await db.auth.getSession();
   if (data.session) return data.session.access_token;
-  const { data: nueva, error } = await db.auth.signInAnonymously();
+  const captchaToken = await tokenCaptcha();
+  const { data: nueva, error } = await db.auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined);
   if (error || !nueva.session) throw new Error('sin_sesion');
   return nueva.session.access_token;
 }
