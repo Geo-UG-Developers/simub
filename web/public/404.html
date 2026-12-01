@@ -17,7 +17,7 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100dvh; background: var(--fondo); color: var(--tinta);
       font: 400 16px/1.45 'Barlow', system-ui, sans-serif; -webkit-tap-highlight-color: rgba(110, 28, 34, .14); }
-    h1, .folio, .placa { font-family: 'Barlow Condensed', 'Barlow', sans-serif; }
+    h1, .placa { font-family: 'Barlow Condensed', 'Barlow', sans-serif; }
     a { color: var(--guinda); }
     :focus-visible { outline: 3px solid var(--dorado); outline-offset: 2px; }
 
@@ -32,21 +32,14 @@
     h1 { margin: 0; font-size: clamp(32px, 7vw, 48px); line-height: 1.02; text-wrap: balance; }
     .lead { margin: 0; font-size: 18px; color: var(--tinta); max-width: 60ch; text-wrap: pretty; }
 
-    /* El «parte de servicio» del folio 404 */
-    .parte { background: #fff; border: 1px solid var(--borde); border-left: 8px solid var(--ambar); border-radius: 4px; padding: 14px 16px; }
-    .parte header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-    .folio { font-size: 30px; font-weight: 700; line-height: 1; }
-    .estado { font-weight: 700; color: #8A5300; }
-    dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
-    dt { color: var(--tenue); } dd { margin: 0; font-weight: 600; }
 
     .acciones { display: flex; gap: 10px; flex-wrap: wrap; }
     .boton { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 22px; border-radius: 12px;
       background: var(--guinda); color: #fff; font-weight: 700; font-size: 17px; text-decoration: none; transition: filter .15s ease-out; }
     .boton.claro { background: #fff; color: var(--tinta); border: 1px solid var(--borde); }
+    .boton.rojo { background: var(--rojo); }
+    @media (max-width: 520px) { .acciones { flex-direction: column; } .boton { width: 100%; } }
     @media (hover: hover) { .boton:hover { filter: brightness(1.1); } .boton.claro:hover { background: #F3F4F6; filter: none; } }
-    .emergencia { display: flex; gap: 10px; align-items: center; background: var(--rojo); color: #fff; border-radius: 4px; padding: 10px 14px; text-decoration: none; }
-    .emergencia b { display: block; } .emergencia small { color: rgba(255,255,255,.88); }
     .pie { color: var(--tenue); font-size: 13px; margin: 0; }
 
     /* Un solo momento de movimiento: la torreta y la gota de la manguera. */
@@ -114,25 +107,15 @@
     </svg>
 
     <h1>Llegamos a la dirección… y no hay nada que apagar</h1>
-    <p class="lead">La unidad 404 salió a toda velocidad, subió la escalera y la página que buscas no estaba. Tal vez el enlace está mal escrito o la página ya se retiró.</p>
+    <p class="lead">Tal vez el enlace está mal escrito o la página ya se retiró.</p>
 
-    <section class="parte" aria-label="Parte de servicio del folio 404">
-      <header><span class="folio">Folio 404</span><span class="estado">Concluido sin hallazgos</span></header>
-      <dl>
-        <dt>Tipo de servicio</dt><dd>Búsqueda de página extraviada</dd>
-        <dt>Lesionados</dt><dd>Ninguno (sólo tu paciencia)</dd>
-        <dt>Causa probable</dt><dd>Enlace incompleto o página que ya no existe</dd>
-        <dt>Recomendación</dt><dd>Regresar a la estación y empezar desde el inicio</dd>
-      </dl>
-    </section>
 
     <div class="acciones">
       <a class="boton" href="/simub/">Ir al inicio de SIMUB</a>
       <a class="boton claro" href="/simub/#/noticias">Ver noticias</a>
+      <a class="boton rojo" href="tel:911">Llamar al 911</a>
     </div>
 
-    <a class="emergencia" href="tel:911"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>
-      <span><b>¿Es una emergencia de verdad? Llama al 911</b><small>Esta página no puede recibir reportes</small></span></a>
 
     <p class="pie">Bomberos SIMUB Voluntarios, A.C., Guanajuato capital</p>
   </main>
