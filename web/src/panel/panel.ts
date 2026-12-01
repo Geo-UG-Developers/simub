@@ -3,6 +3,8 @@
 import '../seguridad';
 import './panel.css';
 import 'leaflet/dist/leaflet.css';
+import '../mejoras-ui.css';
+import '../accesibilidad';
 import L from 'leaflet';
 import { I } from '../iconos';
 import { FORMULARIOS, MOTIVOS_REVISION, ORDEN_TIPOS } from '../formularios';
