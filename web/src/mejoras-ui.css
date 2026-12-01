@@ -1,0 +1,107 @@
+/* =====================================================================================
+   SIMUB · Capa de mejoras de interfaz (Web Interface Guidelines, Vercel)
+   Se carga DESPUÉS de estilos.css (app ciudadana) y de panel.css (panel de la estación).
+   Solo agrega o corrige comportamiento; no cambia colores de marca ni la distribución.
+   ===================================================================================== */
+
+/* ---------- Tema y lienzo -------------------------------------------------------------- */
+/* Controles nativos (barras de desplazamiento, fechas, selects) en el tema correcto. */
+html:root { color-scheme: light; }
+html:root.oscuro { color-scheme: dark; }
+
+/* Que el foco y las anclas no queden tapados por barras fijas o pegajosas. */
+html:root { scroll-padding-top: 72px; scroll-padding-bottom: 96px; }
+html h1, html h2, html h3, html [id] { scroll-margin-top: 72px; }
+
+/* Sin rebote de página con mouse; en pantallas táctiles se deja el «jalar para actualizar». */
+@media (pointer: fine) { html:root { overscroll-behavior: none; } }
+
+/* ---------- Tipografía ----------------------------------------------------------------- */
+html h1, html h2, html h3, html .titulo, html .dialogo h2, html .cajon h2 { text-wrap: balance; }
+html p, html li, html figcaption, html .tenue { text-wrap: pretty; }
+/* Números alineados en tablas, contadores y horas. */
+html td, html th, html .kpi b, html .m-min, html .tg-min, html .folio, html time { font-variant-numeric: tabular-nums; }
+
+/* ---------- Contenido largo ------------------------------------------------------------ */
+/* Direcciones, comentarios y nombres muy largos no rompen tarjetas ni listas. */
+html .tarjeta, html .g-tarjeta, html .tg-fila, html .rp-lista, html .rp-det, html .articulo, html .dialogo, html .cajon, html figcaption {
+  overflow-wrap: anywhere;
+}
+/* Hijos flexibles que pueden recortar su texto. */
+html .fila-marca > div, html .cabecera > div { min-width: 0; }
+
+/* ---------- Toque e interacción -------------------------------------------------------- */
+/* Quita el retraso del doble toque en botones y enlaces. */
+html a, html button, html input, html select, html textarea, html label, html summary, html [role="button"], html .chip, html .rp-f {
+  touch-action: manipulation;
+}
+/* Respuesta visual al tocar (la app la tenía apagada del todo). */
+html:root { -webkit-tap-highlight-color: rgba(110, 28, 34, .14); }
+
+/* Cajones, diálogos y listas desplegables: el desplazamiento no se «escapa» a la página. */
+html .cajon, html .cajon-fondo, html .dialogo, html .dialogo-fondo, html .ac-lista, html .rp-lista, html .rp-det, html .tg-cont {
+  overscroll-behavior: contain;
+}
+
+/* ---------- Foco ----------------------------------------------------------------------- */
+/* Controles compuestos: se marca la caja entera cuando algo dentro tiene foco de teclado. */
+html .clave-caja:focus-within, html .ac:focus-within, html .area:focus-within {
+  border-radius: 10px; outline: 2px solid var(--dorado); outline-offset: 2px;
+}
+html .clave-caja:focus-within input:focus-visible, html .ac:focus-within input:focus-visible { outline-offset: 0; }
+/* Contraste del anillo de foco sobre fondos guinda. */
+html .cab-color :focus-visible, html .cab-inicio :focus-visible, html .lateral :focus-visible, html .tg-barra :focus-visible {
+  outline-color: var(--dorado-cl, #E3C98E);
+}
+
+/* Enlace «Saltar al contenido» (lo inserta accesibilidad.ts). Solo aparece con teclado. */
+html .saltar {
+  position: fixed; left: 12px; top: calc(8px + env(safe-area-inset-top)); z-index: 5000;
+  padding: 10px 16px; border-radius: 10px; background: var(--guinda); color: #fff;
+  font-weight: 700; text-decoration: none; transform: translateY(-160%);
+  transition: transform .15s ease-out;
+}
+html .saltar:focus-visible { transform: translateY(0); outline: 3px solid var(--dorado); outline-offset: 2px; }
+
+/* ---------- Estados al pasar el mouse -------------------------------------------------- */
+@media (hover: hover) and (pointer: fine) {
+  /* App ciudadana: no tenía ningún estado :hover. */
+  html .boton:not(:disabled):hover { filter: brightness(1.08); }
+  html .boton.claro:not(:disabled):hover { background: #F4EFEC; filter: none; }
+  html .redondo:hover { background: rgba(255, 255, 255, .14); }
+  html .nav a:hover { color: var(--guinda); }
+  html .chip:hover, html .chips button:hover { border-color: var(--guinda); }
+  /* Panel: el botón principal no cambiaba al pasar el mouse (su regla tapaba la de .btn). */
+  html .btn.primario:not(:disabled):hover { background: var(--guinda-osc); border-color: var(--guinda-osc); }
+  html:root.oscuro .btn.primario:not(:disabled):hover { background: #A2303A; border-color: #A2303A; }
+  html .lateral nav a:not(.on):hover { background: rgba(255, 255, 255, .08); }
+}
+/* Al presionar, un poco más marcado que al pasar. */
+html .btn:not(:disabled):active, html .boton:not(:disabled):active { transform: translateY(1px); }
+html .btn, html .boton { transition: transform .08s ease-out, background-color .15s ease-out, filter .15s ease-out; }
+
+/* ---------- Imágenes ------------------------------------------------------------------- */
+/* Reserva el espacio de las fotos para que la página no «brinque» mientras cargan. */
+html .noticia-dest img, html .articulo img { aspect-ratio: 16 / 9; width: 100%; height: auto; object-fit: cover; }
+html #fotos img, html figure img, html .foto img { aspect-ratio: 4 / 3; object-fit: cover; }
+
+/* ---------- Selects nativos en Windows con tema oscuro ---------------------------------- */
+html select { background-color: var(--sup, #fff); color: var(--tinta); }
+html select option { background-color: var(--sup, #fff); color: var(--tinta); }
+
+/* ---------- Movimiento reducido -------------------------------------------------------- */
+/* Antes solo se apagaban las alertas del tablero; ahora todas las animaciones en bucle
+   (micrófono, parpadeo de unidades, tarjetas nuevas, calidad del aire). La alerta se
+   conserva con un borde fijo en lugar del parpadeo. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+  html .mic.grabando, html .parpadea, html .g-tarjeta.nuevo, html .aire.rojo, html .tg-c.alerta, html .tg-fila.nuevo {
+    animation: none !important; outline: 3px solid var(--rojo); outline-offset: -3px;
+  }
+}
+
+/* ---------- Impresión ------------------------------------------------------------------ */
+@media print { html .saltar { display: none !important; } }

@@ -2,6 +2,8 @@
 import './seguridad';
 import './estilos.css';
 import 'leaflet/dist/leaflet.css';
+import './mejoras-ui.css';
+import './accesibilidad';
 import L from 'leaflet';
 import { I } from './iconos';
 import { FORMULARIOS, INMUEBLES, MOTIVOS_REVISION, ORDEN_TIPOS, resumen, type Tipo } from './formularios';
