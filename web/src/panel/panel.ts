@@ -4,13 +4,14 @@ import '../seguridad';
 import './panel.css';
 import 'leaflet/dist/leaflet.css';
 import '../mejoras-ui.css';
+import './rediseno-panel.css';
 import '../accesibilidad';
 import L from 'leaflet';
 import { I } from '../iconos';
 import { FORMULARIOS, MOTIVOS_REVISION, ORDEN_TIPOS } from '../formularios';
 import type { Estado } from '../api';
 import { columnas, horizontales } from './graficas';
-import { MESES_TXT } from './catalogo';
+import { MESES_TXT, familia } from './catalogo';
 import { vistaAjustes } from './ajustes';
 import { leyendaUnidades, tipoUnidad } from './tipos_unidad';
 import { alternarTema, aplicarTema, IC_TEMA, temaActual } from './tema';
@@ -395,8 +396,8 @@ function vistaGuardia() {
   $('g-turno').addEventListener('click', () => ctx.turno());
   $('g-probar').addEventListener('click', () => { alarma.probar(); aviso('Si no se oye fuerte, sube el volumen o conecta una bocina.'); });
   $('g-pantalla').addEventListener('click', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); });
-  let CATN: Record<string, { nombre: string; color: string }> = {};
-  tabla<{ id: string; nombre: string; color: string }>('catalogo_servicios', 'orden').then((xs) => { CATN = Object.fromEntries(xs.map((x) => [x.id, x])); }).catch(() => {});
+  let CATN: Record<string, { nombre: string; color: string; grupo?: string }> = {};
+  tabla<{ id: string; nombre: string; color: string; grupo?: string }>('catalogo_servicios', 'orden').then((xs) => { CATN = Object.fromEntries(xs.map((x) => [x.id, x])); }).catch(() => {});
   const pintarClima = async () => { const k = await clima(); const e = document.getElementById('tb-clima'); if (e) e.innerHTML = climaTablero(k); };
   pintarClima(); ctx.ciclo(pintarClima, 15 * 60000);
 
@@ -446,7 +447,7 @@ function vistaGuardia() {
     const filaServ = (sv: Mando['servicios'][number]) => {
       const mi = minutos(sv.h_reporte ?? sv.creado_en), cl = CATN[sv.clasificacion], e = etapa(sv);
       const lugar = [sv.colonia, sv.lugar].filter(Boolean).join(', ') || 'Sin lugar';
-      return `<article class="tg-fila ${mi >= 120 ? 'largo' : ''}" style="--c:${cl?.color ?? '#888'}">
+      return `<article class="tg-fila ${mi >= 120 ? 'largo' : ''}" style="--c:${familia(cl?.grupo)}">
         <span class="tg-ic folio">#${sv.folio}</span>
         <div class="tg-txt"><b>${sv.falsa_alarma ? 'Falsa alarma · ' : ''}${esc(cl?.nombre ?? sv.clasificacion)}${deApp.has(sv.id) ? ' <i class="tg-app">app</i>' : ''}</b>
           <span>${esc(lugar)}</span>
@@ -548,7 +549,7 @@ async function vistaReportes(id?: string) {
     $('lista').innerHTML = vis.length ? vis.map((r) => { const f = FORMULARIOS[r.tipo], mi = minutos(r.creado_en), viejo = ES_CIERRE(r.estado) || mi > 1440; return `
       <button class="rp-fila ${seleccion === r.id ? 'sel' : ''} ${r.estado === 'enviado' ? 'nuevo' : ''}" data-id="${r.id}" style="--c:${f.color}">
         <span class="ic-t" style="background:${f.color}">${I[r.tipo](16)}</span>
-        <span class="rp-info"><b>${esc(f.nombre)}</b><small>${esc(r.folio)}${r.referencia ? ` · ${esc(r.referencia)}` : ''}</small></span>
+        <span class="rp-info"><b><span class="folio-r">${esc(r.folio)}</span> ${esc(f.nombre)}</b><small>${r.referencia ? esc(r.referencia) : 'Sin referencia'}</small></span>
         <span class="rp-der"><em class="pill ${ESTADO[r.estado].cls}">${ESTADO[r.estado].txt}</em><small>${viejo ? fecha(r.creado_en) : `${IC_F.reloj}${dur(mi)}`}${r.escalado ? ' · <b class="alerta-txt">escalado</b>' : ''}${r.estado === 'cerrado' && !r.tiene_parte ? ' · <b class="alerta-txt">sin parte</b>' : ''}</small></span></button>`; }).join('')
       : `<div class="vacio-det">${I.check(26)}<p>${filtro === 'activos' ? 'No hay reportes abiertos.' : 'No hay reportes en esta vista.'}</p></div>`;
     raiz.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.id!, true)));
@@ -700,7 +701,7 @@ async function vistaParte(id: string) {
   };
   const guardar = async () => {
     try { await guardarParte(id, recolectar()); return true; }
-    catch (err) { aviso(ERRORES[(err as Error).message] ?? 'No se pudo guardar.', true); return false; }
+    catch (err) { aviso(ERRORES[(err as Error).message] ?? 'No se guardó. Revisa el internet e inténtalo otra vez.', true); return false; }
   };
   form.addEventListener('submit', async (e) => { e.preventDefault(); if (await guardar()) { aviso('Parte de servicio guardado.'); vistaParte(id); } });
   $('imprimir').addEventListener('click', () => window.print());
@@ -781,13 +782,13 @@ function abrirRevision(v: Revision, puede: boolean) {
   document.getElementById('f-fecha')?.addEventListener('submit', async (e) => {
     e.preventDefault(); const fd = new FormData(e.target as HTMLFormElement);
     try { await proponerFecha(v.id, new Date(String(fd.get('fecha'))), String(fd.get('asignado') ?? ''), String(fd.get('nota') ?? '')); await listo('Fecha enviada. La persona recibirá un aviso para confirmar.'); }
-    catch (err) { aviso(ERRORES[(err as Error).message] ?? 'No se pudo guardar.', true); }
+    catch (err) { aviso(ERRORES[(err as Error).message] ?? 'No se guardó. Revisa el internet e inténtalo otra vez.', true); }
   });
   document.getElementById('f-hecha')?.addEventListener('submit', async (e) => {
     e.preventDefault(); const fd = new FormData(e.target as HTMLFormElement);
     const ch: Record<string, string> = {}; CHECKS.forEach((c) => { const x = String(fd.get(c) ?? ''); if (x) ch[c] = x; });
     try { await cerrarRevision(v.id, true, ch, String(fd.get('rec') ?? '')); await listo('Visita registrada como realizada.'); }
-    catch (err) { aviso(ERRORES[(err as Error).message] ?? 'No se pudo guardar.', true); }
+    catch (err) { aviso(ERRORES[(err as Error).message] ?? 'No se guardó. Revisa el internet e inténtalo otra vez.', true); }
   });
   document.getElementById('cancelar-rev')?.addEventListener('click', async () => {
     if (!confirm('¿Cancelar esta revisión? La persona recibirá un aviso.')) return;

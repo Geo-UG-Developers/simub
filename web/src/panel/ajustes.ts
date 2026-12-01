@@ -136,7 +136,7 @@ const PINTORES: Record<string, Pintor> = {
       confirmar('Borrar cuenta', `¿Borrar la cuenta de <b>${esc(x.nombre)}</b> (${esc(x.email ?? '')})? Ya no podrá entrar al panel. Sus registros pasados se conservan con su nombre. No se puede deshacer.`,
         'Sí, borrar cuenta', async () => {
           try { await borrarCuenta(x.user_id); c.aviso('Cuenta borrada.'); refrescar(); }
-          catch (e) { c.aviso((e as Error).message === 'protegida' ? 'Esa cuenta no se puede borrar.' : 'No se pudo borrar.', true); throw e; }
+          catch (e) { c.aviso((e as Error).message === 'protegida' ? 'Esa cuenta no se puede borrar.' : 'No se borró. Revisa el internet e inténtalo otra vez.', true); throw e; }
         });
     }));
     const form = (x?: Cuenta) => {
@@ -206,13 +206,13 @@ const PINTORES: Record<string, Pintor> = {
     cont.querySelector('#per-fil')!.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-fil]'); if (!b) return; filtroPer = b.dataset.fil!; refrescar(); });
     cont.querySelectorAll<HTMLButtonElement>('[data-tog]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
-      try { await actualizar('personal', b.dataset.tog!, { [b.dataset.campo!]: b.dataset.val === 'true' }); refrescar(); } catch { c.aviso('No se pudo cambiar.', true); b.disabled = false; }
+      try { await actualizar('personal', b.dataset.tog!, { [b.dataset.campo!]: b.dataset.val === 'true' }); refrescar(); } catch { c.aviso('No se cambió. Revisa el internet e inténtalo otra vez.', true); b.disabled = false; }
     }));
     cont.querySelectorAll<HTMLButtonElement>('[data-borrar-per]').forEach((b) => b.addEventListener('click', () => {
       const p = personal.find((y) => y.id === +b.dataset.borrarPer!)!;
       confirmar('Borrar del sistema', `¿Borrar a <b>${esc(p.nombre)}</b> del personal y de oficiales? Deja de recibir servicios por Telegram y sale del mapa.
         Los partes pasados conservan su nombre. Si solo deja de estar activo un tiempo, mejor usa «Dar de baja». No se puede deshacer.`, 'Sí, borrar', async () => {
-        try { await borrarPersona(p.id); c.aviso('Persona borrada.'); refrescar(); } catch (e) { c.aviso('No se pudo borrar.', true); throw e; }
+        try { await borrarPersona(p.id); c.aviso('Persona borrada.'); refrescar(); } catch (e) { c.aviso('No se borró. Revisa el internet e inténtalo otra vez.', true); throw e; }
       });
     }));
     const form = (p?: Persona) => {
@@ -330,7 +330,7 @@ const PINTORES: Record<string, Pintor> = {
         const g = el.dataset.g!, k = el.dataset.k!; nuevos[g] ??= {};
         nuevos[g][k] = el.type === 'checkbox' ? el.checked : k === 'montos' ? el.value.split(',').map((x) => Number(x.trim())).filter((n) => n > 0) : el.value.trim();
       });
-      try { for (const [g, val] of Object.entries(nuevos)) await guardarConfig(g, val); c.aviso('Datos guardados. Ya se ven en la app.'); } catch { c.aviso('No se pudo guardar.', true); }
+      try { for (const [g, val] of Object.entries(nuevos)) await guardarConfig(g, val); c.aviso('Datos guardados. Ya se ven en la app.'); } catch { c.aviso('No se guardó. Revisa el internet e inténtalo otra vez.', true); }
     });
   },
 
@@ -366,7 +366,7 @@ const PINTORES: Record<string, Pintor> = {
       <span>${n.visible ? `<button class="btn chico" data-dest="${n.id}">Destacar</button>` : ''}<button class="btn chico" data-tog-t="noticias" data-id="${n.id}" data-campo="visible" data-val="${!n.visible}">${n.visible ? 'Ocultar' : 'Mostrar'}</button></span></li>`).join('') || '<li class="tenue">Sin noticias.</li>'}</ul></section>`;
     cont.querySelectorAll<HTMLButtonElement>('[data-dest]').forEach((b) => b.addEventListener('click', async () => {
       try { for (const n of xs.filter((x) => x.destacada)) await actualizar('noticias', n.id, { destacada: false }); await actualizar('noticias', b.dataset.dest!, { destacada: true }); refrescar(); }
-      catch { c.aviso('No se pudo cambiar.', true); }
+      catch { c.aviso('No se cambió. Revisa el internet e inténtalo otra vez.', true); }
     }));
     catalogo(c, cont, refrescar);
   },
@@ -376,7 +376,7 @@ const PINTORES: Record<string, Pintor> = {
       <div class="fila-btn"><input id="confirma-limpiar" placeholder="Escribe BORRAR para confirmar"><button class="btn rojo" id="limpiar" type="button">Borrar datos de prueba</button></div></section>`;
     cont.querySelector('#limpiar')!.addEventListener('click', async () => {
       if ((cont.querySelector('#confirma-limpiar') as HTMLInputElement).value.trim().toUpperCase() !== 'BORRAR') return c.aviso('Escribe BORRAR para confirmar.', true);
-      try { await accion({ accion: 'limpiar' }); c.aviso('Listo: se borraron los datos de prueba.'); } catch (e) { c.aviso(c.errores[(e as Error).message] ?? 'No se pudo borrar.', true); }
+      try { await accion({ accion: 'limpiar' }); c.aviso('Listo: se borraron los datos de prueba.'); } catch (e) { c.aviso(c.errores[(e as Error).message] ?? 'No se borró. Revisa el internet e inténtalo otra vez.', true); }
     });
   },
 };
@@ -384,7 +384,7 @@ const PINTORES: Record<string, Pintor> = {
 /** Altas y activar/desactivar en los catálogos sencillos. */
 function catalogo(c: Ctx, cont: HTMLElement, refrescar: () => void) {
   cont.querySelectorAll<HTMLButtonElement>('[data-tog-t]').forEach((b) => b.addEventListener('click', async () => {
-    try { await actualizar(b.dataset.togT!, b.dataset.id!, { [b.dataset.campo!]: b.dataset.val === 'true' }); refrescar(); } catch { c.aviso('No se pudo cambiar.', true); }
+    try { await actualizar(b.dataset.togT!, b.dataset.id!, { [b.dataset.campo!]: b.dataset.val === 'true' }); refrescar(); } catch { c.aviso('No se cambió. Revisa el internet e inténtalo otra vez.', true); }
   }));
   cont.querySelectorAll<HTMLFormElement>('[data-nuevo]').forEach((f) => f.addEventListener('submit', async (e) => {
     e.preventDefault(); const fila: Record<string, unknown> = {};

@@ -31,7 +31,7 @@ export async function vistaForestal(c: Ctx) {
     if (j.error === 'sin_llave') {
       $('fo-firms').innerHTML = `<p>Falta la llave gratuita de NASA FIRMS.</p><ol class="chica"><li>Entra a <a href="https://firms.modaps.eosdis.nasa.gov/api/map_key/" target="_blank" rel="noopener">firms.modaps.eosdis.nasa.gov/api/map_key</a> y pide una llave con el correo de SIMUB (llega al instante).</li><li>Pégala aquí (solo administradores).</li></ol>
         ${c.rol() === 'admin' ? '<form class="fila-btn" id="fo-llave"><input name="k" placeholder="MAP_KEY" required><button class="btn primario">Guardar</button></form>' : ''}`;
-      document.getElementById('fo-llave')?.addEventListener('submit', async (e) => { e.preventDefault(); try { await guardarFirms(String(new FormData(e.target as HTMLFormElement).get('k'))); c.aviso('Llave guardada.'); vistaForestal(c); } catch { c.aviso('No se pudo guardar.', true); } });
+      document.getElementById('fo-llave')?.addEventListener('submit', async (e) => { e.preventDefault(); try { await guardarFirms(String(new FormData(e.target as HTMLFormElement).get('k'))); c.aviso('Llave guardada.'); vistaForestal(c); } catch { c.aviso('No se guardó. Revisa el internet e inténtalo otra vez.', true); } });
     } else {
       const ps = (j.puntos ?? []) as Record<string, string>[];
       for (const p of ps) L.circleMarker([+p.latitude, +p.longitude], { radius: 7, color: '#fff', weight: 1, fillColor: '#FF8F00', fillOpacity: .95 }).addTo(mapa)
