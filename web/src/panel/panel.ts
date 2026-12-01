@@ -11,6 +11,9 @@ import { columnas, horizontales } from './graficas';
 import { MESES_TXT } from './catalogo';
 import { vistaAjustes } from './ajustes';
 import { leyendaUnidades, tipoUnidad } from './tipos_unidad';
+import { alternarTema, aplicarTema, IC_TEMA, temaActual } from './tema';
+
+aplicarTema();
 import { entregarPdf, partePdf } from './pdf';
 import { activarImportar, paseDeLista, tarjetaImportar, vistaCaptura, vistaInformes, vistaMando, vistaServicio, vistaServicios, type Ctx } from './mando';
 import { pararCampo, vistaCampo } from './campo';
@@ -233,6 +236,7 @@ function marco(activa: string, titulo: string, sub: string, contenido: string, a
       <nav aria-label="Secciones">${SECCIONES.filter((s) => !s.roles || s.roles.includes(mio!.rol)).map((s) =>
         `<a href="#${s.id}" class="${s.id === activa ? 'on' : ''}" ${s.id === activa ? 'aria-current="page"' : ''} ${s.ventana ? `target="${s.ventana}" title="Se abre en otra ventana: déjala en la segunda pantalla"` : ''}>${s.ic(18)}<span>${s.txt}</span><em id="n-${s.id}"></em></a>`).join('')}</nav>
       <div class="pie-lateral"><span class="chica">En turno</span><b>${esc(mio!.nombre || correo)}</b><span>${esc(mio!.cargo || ROL_TXT[mio!.rol])}</span>
+        <button class="btn salir-lat tema-lat" id="tema-lat" aria-label="Cambiar a tema ${temaActual() === 'oscuro' ? 'claro' : 'oscuro'}">${IC_TEMA[temaActual() === 'oscuro' ? 'claro' : 'oscuro']} Tema ${temaActual() === 'oscuro' ? 'claro' : 'oscuro'}</button>
         <button class="btn salir-lat" id="turno-lat">Cambio de turno</button>
         ${mio!.alertas_vinculado ? '' : '<span class="alerta-txt">Falta vincular el grupo de Telegram</span>'}
         <button class="btn salir-lat" id="salir">Cerrar sesión</button>
@@ -245,6 +249,10 @@ function marco(activa: string, titulo: string, sub: string, contenido: string, a
   </div>`;
   $('salir').addEventListener('click', salir);
   $('turno-lat').addEventListener('click', () => ctx.turno());
+  $('tema-lat').addEventListener('click', () => {
+    const t = alternarTema(), otro = t === 'oscuro' ? 'claro' : 'oscuro', b = $('tema-lat');
+    b.innerHTML = `${IC_TEMA[otro]} Tema ${otro}`; b.setAttribute('aria-label', `Cambiar a tema ${otro}`);
+  });
   revisiones(new Date(Date.now() - 864e5)).then((vs) => {
     const n = vs.filter((v) => v.estado === 'solicitada').length; const e = document.getElementById('n-agenda'); if (e) e.textContent = n ? String(n) : '';
   }).catch(() => {});
@@ -508,45 +516,63 @@ function vistaGuardia() {
 }
 
 // ================================================================ REPORTES
+// El mapa manda (ocupa casi toda la pantalla); a un lado la lista compacta. Al elegir un reporte, su detalle
+// toma el lugar de la lista y «← Lista» regresa. Los contadores van como pastillas sobre el mapa.
 let seleccion: string | null = null;
+let volverLista: (() => void) | null = null;
+const IC_F = {
+  activos: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+  sin_parte: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 11v4M12 18h.01"/></svg>',
+  todos: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  reloj: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+};
 async function vistaReportes(id?: string) {
   if (id) seleccion = id;
-  marco('reportes', 'Reportes', 'Activos y de los últimos 30 días. Se actualiza solo cada 20 segundos.',
-    `<div class="kpis" id="kpis"></div>
-     <div class="dos-col"><section class="panel-lista"><div class="filtro-ch" id="filtro"></div><div id="lista" class="lista"></div></section>
-     <section class="panel-det"><div id="mapa" class="mapa-chico"></div><div id="detalle"></div></section></div>`,
-    `<a class="btn" href="#guardia">${I.campana(16)} Abrir tablero de guardia</a>`);
-  mapa = L.map('mapa').setView([21.019, -101.257], 12); capaBase(mapa);
+  marco('reportes', 'Reportes de la app', '',
+    `<div class="rp"><section class="rp-mapa" aria-label="Mapa de reportes"><div id="mapa"></div><div class="rp-kpis" id="kpis"></div></section>
+       <aside class="rp-lado"><div class="rp-filtro" id="filtro" role="group" aria-label="Qué reportes ver"></div><div id="lista" class="rp-lista"></div><div id="detalle" class="rp-det" hidden></div></aside></div>`,
+    `<a class="btn chico" href="#guardia" title="Abrir el tablero de guardia en otra pantalla">${I.campana(16)} Tablero</a>`);
+  mapa = L.map('mapa').setView([21.019, -101.257], 13); capaBase(mapa);
   const capa = L.layerGroup().addTo(mapa);
   let filtro: 'activos' | 'todos' | 'sin_parte' = 'activos';
-  let xs: Reporte[] = [];
+  let xs: Reporte[] = []; let encuadrar = true;
   const pintar = () => {
-    const vis = xs.filter((r) => filtro === 'todos' ? true : filtro === 'activos' ? !ES_CIERRE(r.estado) : r.estado === 'cerrado' && !r.tiene_parte);
-    $('filtro').innerHTML = ([['activos', 'Activos'], ['sin_parte', 'Sin parte'], ['todos', 'Todos (30 días)']] as const).map(([k, t]) =>
-      `<button class="chip ${filtro === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('');
-    raiz.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => b.addEventListener('click', () => { filtro = b.dataset.f as typeof filtro; pintar(); }));
-    $('lista').innerHTML = vis.length ? vis.map((r) => { const f = FORMULARIOS[r.tipo]; return `
-      <button class="fila ${seleccion === r.id ? 'sel' : ''}" data-id="${r.id}"><span class="ic-t" style="background:${f.color}">${I[r.tipo](18)}</span>
-      <span class="f-info"><b>${esc(f.nombre)}</b><small>${esc(r.folio)} · ${fecha(r.creado_en)}${r.escalado ? ' · <span class="alerta-txt">escalado</span>' : ''}</small></span>
-      <span class="f-der"><em class="pill ${ESTADO[r.estado].cls}">${ESTADO[r.estado].txt}</em>${r.estado === 'cerrado' && !r.tiene_parte ? '<small class="alerta-txt">sin parte</small>' : ''}</span></button>`; }).join('')
-      : '<p class="tenue vacio-l">No hay reportes en esta vista.</p>';
-    raiz.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((b) => b.addEventListener('click', () => { seleccion = b.dataset.id!; pintar(); pintarDetalle(seleccion, true); }));
-    capa.clearLayers();
-    for (const r of vis) L.marker([r.lat, r.lon], { icon: pinTipo(r) }).addTo(capa).on('click', () => { seleccion = r.id; pintar(); pintarDetalle(r.id, false); });
-    const act = xs.filter((r) => !ES_CIERRE(r.estado));
-    const cerr = xs.filter((r) => r.estado === 'cerrado');
+    const act = xs.filter((r) => !ES_CIERRE(r.estado)), sinParte = xs.filter((r) => r.estado === 'cerrado' && !r.tiene_parte);
+    const vis = filtro === 'todos' ? xs : filtro === 'activos' ? act : sinParte;
+    const n = { activos: act.length, sin_parte: sinParte.length, todos: xs.length };
+    $('filtro').innerHTML = ([['activos', 'Activos'], ['sin_parte', 'Sin parte'], ['todos', '30 días']] as const).map(([k, t]) =>
+      `<button type="button" class="rp-f" data-f="${k}" aria-pressed="${filtro === k}" title="${k === 'todos' ? 'Todos los de los últimos 30 días' : k === 'sin_parte' ? 'Cerrados que no tienen parte de servicio' : 'Los que siguen abiertos'}">${IC_F[k]}${t}<b>${n[k]}</b></button>`).join('');
+    raiz.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => b.addEventListener('click', () => { filtro = b.dataset.f as typeof filtro; encuadrar = true; pintar(); }));
+    $('lista').innerHTML = vis.length ? vis.map((r) => { const f = FORMULARIOS[r.tipo], mi = minutos(r.creado_en), viejo = ES_CIERRE(r.estado) || mi > 1440; return `
+      <button class="rp-fila ${seleccion === r.id ? 'sel' : ''} ${r.estado === 'enviado' ? 'nuevo' : ''}" data-id="${r.id}" style="--c:${f.color}">
+        <span class="ic-t" style="background:${f.color}">${I[r.tipo](16)}</span>
+        <span class="rp-info"><b>${esc(f.nombre)}</b><small>${esc(r.folio)}${r.referencia ? ` · ${esc(r.referencia)}` : ''}</small></span>
+        <span class="rp-der"><em class="pill ${ESTADO[r.estado].cls}">${ESTADO[r.estado].txt}</em><small>${viejo ? fecha(r.creado_en) : `${IC_F.reloj}${dur(mi)}`}${r.escalado ? ' · <b class="alerta-txt">escalado</b>' : ''}${r.estado === 'cerrado' && !r.tiene_parte ? ' · <b class="alerta-txt">sin parte</b>' : ''}</small></span></button>`; }).join('')
+      : `<div class="vacio-det">${I.check(26)}<p>${filtro === 'activos' ? 'No hay reportes abiertos.' : 'No hay reportes en esta vista.'}</p></div>`;
+    raiz.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.id!, true)));
+    capa.clearLayers(); const pts: L.LatLngTuple[] = [];
+    for (const r of vis) {
+      L.marker([r.lat, r.lon], { icon: pinTipo(r), zIndexOffset: seleccion === r.id ? 1000 : 0 }).addTo(capa)
+        .bindTooltip(`${FORMULARIOS[r.tipo].nombre} · ${esc(r.folio)}${r.referencia ? ` · ${esc(r.referencia)}` : ''}`).on('click', () => abrir(r.id, false));
+      pts.push([r.lat, r.lon]);
+    }
+    if (encuadrar && pts.length && !seleccion) { mapa?.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 15 }); encuadrar = false; }
     const med = (a: (number | null)[]) => { const v = a.filter((x): x is number => x != null).sort((p, q) => p - q); return v.length ? v[Math.floor(v.length / 2)] : null; };
-    $('kpis').innerHTML = `<div class="kpi"><span>Activos</span><b>${act.length}</b></div>
-      <div class="kpi"><span>Sin ver</span><b class="${act.some((r) => r.estado === 'enviado') ? 'rojo' : ''}">${act.filter((r) => r.estado === 'enviado').length}</b></div>
-      <div class="kpi"><span>Tiempo típico a «Visto»</span><b>${dur(med(xs.map((r) => r.min_a_visto)))}</b></div>
-      <div class="kpi"><span>Cerrados sin parte</span><b>${cerr.filter((r) => !r.tiene_parte).length}</b></div>`;
-    const n = document.getElementById('n-reportes'); if (n) n.textContent = act.length ? String(act.length) : '';
+    const sinVer = act.filter((r) => r.estado === 'enviado').length;
+    $('kpis').innerHTML = `<span class="rp-k ${sinVer ? 'alerta' : ''}" title="Reportes que nadie ha marcado como vistos"><b>${sinVer}</b> sin ver</span>
+      <span class="rp-k" title="Reportes abiertos"><b>${act.length}</b> abiertos</span>
+      <span class="rp-k" title="Tiempo típico (mediana, 30 días) desde que llega el reporte hasta que alguien lo marca «Visto»">${IC_F.reloj}<b>${dur(med(xs.map((r) => r.min_a_visto)))}</b> a «visto»</span>
+      ${sinParte.length ? `<span class="rp-k aviso" title="Reportes cerrados sin parte de servicio"><b>${sinParte.length}</b> sin parte</span>` : ''}`;
+    const nn = document.getElementById('n-reportes'); if (nn) nn.textContent = act.length ? String(act.length) : '';
   };
+  const abrir = (rid: string, centrar: boolean) => { seleccion = rid; pintar(); $('lista').hidden = true; $('filtro').hidden = true; $('detalle').hidden = false; pintarDetalle(rid, centrar); };
+  const cerrarDet = () => { seleccion = null; $('detalle').hidden = true; $('lista').hidden = false; $('filtro').hidden = false; pintar(); };
+  volverLista = cerrarDet;
   const cargar = async () => {
     try { xs = await reportes(new Date(Date.now() - 30 * 864e5)); pintar(); } catch { aviso('Sin conexión con el servidor.', true); }
   };
   await cargar();
-  if (seleccion) pintarDetalle(seleccion, true); else $('detalle').innerHTML = `<div class="vacio-det">${I.pin(28)}<p>Elige un reporte para ver fotos, datos y cambiar su estado.</p></div>`;
+  if (seleccion) abrir(seleccion, true);
   ctx.ciclo(cargar, 20000);
 }
 
@@ -561,18 +587,19 @@ async function pintarDetalle(id: string, centrar: boolean) {
   const admin = mio!.rol === 'admin';
   const sig = SIGUIENTES.filter((e) => ORDEN_E.indexOf(e) > ORDEN_E.indexOf(d!.estado));
   caja.innerHTML = `
+    <button type="button" class="btn chico rp-volver" id="det-volver">← Lista</button>
     <div class="det-cab"><span class="ic-t grande" style="background:${f.color}">${I[d.tipo](22)}</span>
       <div><h2>${esc(f.nombre)}</h2><span class="tenue">${esc(d.folio)} · ${fechaLarga(d.creado_en)}</span></div><em class="pill ${ESTADO[d.estado].cls}">${ESTADO[d.estado].txt}</em></div>
     <div id="fotos" class="fotos-det"></div>
     ${(d.detalles.resumen ?? []).length ? `<ul class="resumen">${d.detalles.resumen!.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${d.comentario ? `<blockquote>«${esc(d.comentario)}»</blockquote>` : ''}
     ${d.agregados.map((a) => `<blockquote class="agregado"><small>Agregado ${horaCorta(a.en)}</small>«${esc(a.texto)}»</blockquote>`).join('')}
-    <dl class="datos">
-      <dt>Referencia</dt><dd>${esc(d.referencia ?? '—')}</dd>
-      <dt>Reporta</dt><dd>${d.anonimo ? 'Anónimo' : esc(d.nombre ?? 'Sin nombre')}</dd>
-      <dt>Teléfono</dt><dd>${d.telefono ? `<a href="tel:${esc(d.telefono)}">${esc(d.telefono)}</a>` : '—'}</dd>
-      <dt>Ubicación</dt><dd><a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener">Abrir ruta en Google Maps</a>${d.precision_m ? ` · ±${d.precision_m} m` : ''}</dd>
-    </dl>
+    <ul class="rp-datos">
+      ${d.referencia ? `<li title="Referencia">${I.pin(16)}<span>${esc(d.referencia)}</span></li>` : ''}
+      <li title="Quién reporta"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>${d.anonimo ? 'Anónimo' : esc(d.nombre ?? 'Sin nombre')}</span></li>
+      ${d.telefono ? `<li title="Teléfono">${I.tel(16)}<a href="tel:${esc(d.telefono)}">${esc(d.telefono)}</a></li>` : ''}
+      <li title="Ruta">${I.gps(16)}<a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener">Ruta en Google Maps</a>${d.precision_m ? `<small>±${d.precision_m} m</small>` : ''}</li>
+    </ul>
     ${!ES_CIERRE(d.estado) ? `<div class="acciones-det">
       ${sig.map((e) => `<button class="btn" data-e="${e}">${ESTADO[e].txt}</button>`).join('')}
       ${admin ? `<button class="btn rojo" data-e="cerrado">Cerrar</button><button class="btn" data-e="falso">Falso</button>` : '<span class="tenue chica">Cerrar lo hace un administrador.</span>'}</div>` : ''}
@@ -593,6 +620,7 @@ async function pintarDetalle(id: string, centrar: boolean) {
   caja.querySelectorAll<HTMLButtonElement>('[data-e]').forEach((b) => b.addEventListener('click', () => {
     const e = b.dataset.e as Estado; if (ES_CIERRE(e)) { confirmando = e; pintarDetalle(id, false); } else cambiar(e);
   }));
+  document.getElementById('det-volver')?.addEventListener('click', () => volverLista?.());
   document.getElementById('si')?.addEventListener('click', () => cambiar(confirmando!));
   document.getElementById('no')?.addEventListener('click', () => { confirmando = null; pintarDetalle(id, false); });
   document.getElementById('reenviar')?.addEventListener('click', async () => {
