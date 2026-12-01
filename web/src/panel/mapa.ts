@@ -80,7 +80,7 @@ export async function vistaMapa(c: Ctx) {
       fd.forEach((v, k) => { if (k.startsWith('d_') && String(v).trim()) datos[k.slice(2)] = String(v).trim(); });
       const fila = { tipo: fd.get('tipo'), nombre: String(fd.get('nombre')).trim(), lat: +lat.toFixed(6), lon: +lon.toFixed(6), datos, notas: String(fd.get('notas') ?? '').trim() || null };
       try { if (p) await actualizar('puntos', p.id, { ...fila, actualizado_en: new Date().toISOString() }); else await insertar('puntos', fila);
-        mapa.closePopup(); c.aviso('Punto guardado.'); pintar(true); } catch { c.aviso('No se pudo guardar.', true); }
+        mapa.closePopup(); c.aviso('Punto guardado.'); pintar(true); } catch { c.aviso('No se guardó. Revisa el internet e inténtalo otra vez.', true); }
     });
   };
   if (edita) {

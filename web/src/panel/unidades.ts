@@ -112,7 +112,7 @@ export async function vistaUnidades(c: Ctx) {
     document.getElementById('f-mant')?.addEventListener('submit', async (e) => {
       e.preventDefault(); const f = new FormData(e.target as HTMLFormElement); const fila: Record<string, unknown> = {};
       f.forEach((v, k) => { const s = String(v).trim(); fila[k] = s === '' ? null : ['km', 'costo', 'proximo_km'].includes(k) ? Number(s) : s; });
-      try { await insertar('mantenimientos', fila); c.aviso('Mantenimiento registrado.'); vistaUnidades(c); } catch { c.aviso('No se pudo guardar.', true); }
+      try { await insertar('mantenimientos', fila); c.aviso('Mantenimiento registrado.'); vistaUnidades(c); } catch { c.aviso('No se guardó. Revisa el internet e inténtalo otra vez.', true); }
     });
     return;
   }
@@ -137,7 +137,7 @@ export async function vistaUnidades(c: Ctx) {
   caja.querySelectorAll<HTMLButtonElement>('[data-inv]').forEach((b) => b.addEventListener('click', async () => {
     const [id, campo, val] = b.dataset.inv!.split('|');
     const nuevo = campo === 'cantidad' ? prompt('Nueva cantidad:', val) : val; if (nuevo == null) return;
-    try { await actualizar('inventario', id, { [campo]: campo === 'cantidad' ? Number(nuevo) : nuevo, actualizado_en: new Date().toISOString() }); vistaUnidades(c); } catch { c.aviso('No se pudo cambiar.', true); }
+    try { await actualizar('inventario', id, { [campo]: campo === 'cantidad' ? Number(nuevo) : nuevo, actualizado_en: new Date().toISOString() }); vistaUnidades(c); } catch { c.aviso('No se cambió. Revisa el internet e inténtalo otra vez.', true); }
   }));
   $('xls-inv').addEventListener('click', () => descargar(escribirExcel([{ nombre: 'Inventario', filas: [['ARTÍCULO', 'CATEGORÍA', 'UBICACIÓN', 'CANTIDAD', 'CADUCIDAD', 'ESTADO', 'NOTAS'],
     ...inv.map((x) => [x.articulo, x.categoria, x.ubicacion, x.cantidad, x.caducidad, x.estado, x.notas] as Celda[])] }]), 'SIMUB_inventario.xlsx'));

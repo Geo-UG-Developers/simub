@@ -4,7 +4,7 @@ import { leyendaUnidades, tipoUnidad } from './tipos_unidad';
 import L from 'leaflet';
 import { I } from '../iconos';
 import { FORMULARIOS } from '../formularios';
-import { CORPORACIONES, MEDIOS, MESES_TXT, leerHistorico, type Clase } from './catalogo';
+import { CORPORACIONES, MEDIOS, MESES_TXT, familia, leerHistorico, type Clase } from './catalogo';
 import { descargar, escribirExcel, leerExcel, type Celda } from './excel';
 import { entregarPdf, servicioPdf } from './pdf';
 import { clima, detalleClima, pastillaClima } from './clima';
@@ -59,7 +59,7 @@ const opcionesClase = (sel = '') => {
   return `<option value="">Elige el tipo de servicio…</option>` + grupos.map((g) => `<optgroup label="${esc(g)}">${CAT.filter((c) => c.grupo === g && c.id !== 'falsa' && (c.activo || c.id === sel))
     .map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</optgroup>`).join('');
 };
-const pildora = (id: string, falsa = false) => { const c = clase(id); return `<em class="pill-cls" style="--c:${c.color}">${falsa ? 'FALSA ALARMA · ' : ''}${esc(c.nombre)}</em>`; };
+const pildora = (id: string, falsa = false) => { const c = clase(id); return `<em class="pill-cls" style="--c:${c.color};--fam:${familia(c.grupo)}">${falsa ? 'Falsa alarma: ' : ''}${esc(c.nombre)}</em>`; };
 
 function cajon(html: string, etiqueta: string) {
   document.querySelector('.cajon-fondo')?.remove();
@@ -105,16 +105,16 @@ export async function vistaMando(c: Ctx) {
       <span>Jefe de guardia: <b>${esc(g.jefe ?? 'sin registrar')}</b> · ${g.personal.length} en el pase de lista</span>
       <button class="btn chico" data-pase="1">${g.jefe ? 'Editar guardia' : 'Registrar guardia y pase de lista'}</button>` : '';
     const avisos: string[] = [];
-    if (al?.sin_inspeccion.length) avisos.push(`<a href="#unidades">${al.sin_inspeccion.length} unidad(es) sin revisión este turno: ${esc(al.sin_inspeccion.join(', '))}</a>`);
-    if (al?.caducidades.length) avisos.push(`<a href="#unidades">${al.caducidades.length} artículo(s) caducan en 30 días o menos</a>`);
-    if (al?.mantenimiento.length) avisos.push(`<a href="#unidades">Mantenimiento próximo: ${esc(al.mantenimiento.map((x) => `${x.unidad} (${x.tipo})`).join(', '))}</a>`);
-    if (al?.certificaciones.length) avisos.push(`<a href="#capacitacion">${al.certificaciones.length} certificación(es) por vencer</a>`);
-    if (al?.sin_firma) avisos.push(`<a href="#servicios">${al.sin_firma} parte(s) concluidos hace más de 24 h sin firma</a>`);
+    if (al?.sin_inspeccion.length) avisos.push(`<a href="#unidades"><b class="av-n">${al.sin_inspeccion.length}</b><span>${al.sin_inspeccion.length === 1 ? 'unidad sin revisión' : 'unidades sin revisión'} este turno <span class="av-det">${esc(al.sin_inspeccion.join(', '))}</span></span></a>`);
+    if (al?.caducidades.length) avisos.push(`<a href="#unidades"><b class="av-n">${al.caducidades.length}</b><span>${al.caducidades.length === 1 ? 'artículo caduca' : 'artículos caducan'} en 30 días o menos</span></a>`);
+    if (al?.mantenimiento.length) avisos.push(`<a href="#unidades"><b class="av-n">${al.mantenimiento.length}</b><span>mantenimiento próximo <span class="av-det">${esc(al.mantenimiento.map((x) => `${x.unidad} (${x.tipo})`).join(', '))}</span></span></a>`);
+    if (al?.certificaciones.length) avisos.push(`<a href="#capacitacion"><b class="av-n">${al.certificaciones.length}</b><span>${al.certificaciones.length === 1 ? 'certificación por vencer' : 'certificaciones por vencer'}</span></a>`);
+    if (al?.sin_firma) avisos.push(`<a href="#servicios"><b class="av-n">${al.sin_firma}</b><span>${al.sin_firma === 1 ? 'parte concluido' : 'partes concluidos'} hace más de 24 h sin firma</span></a>`);
     $('m-alertas').innerHTML = avisos.length ? `<div class="m-avisos">${avisos.map((x) => `<span>${x}</span>`).join('')}</div>` : '';
     $('m-pend').innerHTML = m.pendientes.length ? `<section class="tarjeta aviso-app"><h3>${I.campana(18)} Reportes de la app sin servicio (${m.pendientes.length})</h3>
       ${m.pendientes.map((p) => `<div class="fila-pend"><span class="ic-t" style="background:${FORMULARIOS[p.tipo].color}">${I[p.tipo](16)}</span>
         <span class="f-info"><b>${esc(FORMULARIOS[p.tipo].nombre)} · ${esc(p.folio)}</b><small>${hora(p.creado_en)} · hace ${dur(minDesde(p.creado_en))}${p.referencia ? ` · ${esc(p.referencia)}` : ''}${(p.resumen ?? []).length ? ` · ${esc(p.resumen!.slice(0, 2).join(' · '))}` : ''}</small></span>
-        <a class="btn chico" href="#reportes/${p.id}">Ver</a><a class="btn chico primario" href="#captura/${p.id}">${I.mas(14)} Generar servicio</a></div>`).join('')}</section>` : '';
+        <a class="btn chico" href="#reportes/${p.id}">Abrir reporte</a><a class="btn chico primario" href="#captura/${p.id}">${I.mas(14)} Generar servicio</a></div>`).join('')}</section>` : '';
     $('m-unidades').innerHTML = m.unidades.map((u) => `<button class="unidad ${EST_U[u.estado].cls}" data-u="${u.id}" title="${esc(tipoUnidad(u.nombre).txt)}${u.tipo ? ` · ${esc(u.tipo)}` : ''}">
       <b>${tipoUnidad(u.nombre).ic(16)}${esc(u.nombre)}</b><small>${u.estado === 'en_servicio' && u.folio ? `Folio ${u.folio}` : esc(u.nota ?? EST_U[u.estado].txt)}</small></button>`).join('')
       || '<p class="tenue">Agrega las unidades en Ajustes.</p>';
@@ -122,7 +122,7 @@ export async function vistaMando(c: Ctx) {
     $('m-servicios').innerHTML = m.servicios.length ? m.servicios.map((s) => {
       const cl = clase(s.clasificacion), min = minDesde(s.h_reporte ?? s.creado_en);
       const sig = HITOS.find(([k]) => !s[k]);
-      return `<article class="m-card" style="--c:${cl.color}">
+      return `<article class="m-card" style="--c:${familia(cl.grupo)}">
         <header><span class="m-folio">#${s.folio}</span>${pildora(s.clasificacion, s.falsa_alarma)}${s.turno ? `<em class="pill ${s.turno === 'dia' ? 'p-dorado' : 'p-noche'}">${s.turno === 'dia' ? 'Día' : 'Noche'}</em>` : ''}<span class="m-min ${min >= 60 ? 'largo' : ''}">${dur(min)}</span></header>
         <p class="m-lugar">${I.pin(14)} ${esc([s.colonia, s.lugar].filter(Boolean).join(', ') || 'Sin lugar')}${s.especificacion ? ` · <span class="tenue">${esc(s.especificacion)}</span>` : ''}</p>
         <p class="tenue chica">${esc(s.medio ?? '')}${s.datos?.folio_911 ? ` ${esc(s.datos.folio_911)}` : ''}${s.reportante ? ` · ${esc(s.reportante)}` : ''} · reporte ${hora(s.h_reporte)} · capturó ${esc(s.capturo ?? '')}</p>
@@ -159,7 +159,7 @@ export async function vistaMando(c: Ctx) {
         await cerrarServicio(b.dataset.fin); notificar(b.dataset.fin); avisarVentanas(); c.aviso('Servicio concluido. Revisa su parte de servicio.');
       } else if (b.dataset.desde) { b.disabled = true; const r = await servicioDesdeReporte(b.dataset.desde); notificar(r.id); location.hash = `#servicio/${r.id}`; return; }
       else return;
-    } catch (err) { c.aviso(c.errores[(err as Error).message] ?? 'No se pudo guardar.', true); }
+    } catch (err) { c.aviso(c.errores[(err as Error).message] ?? 'No se guardó. Revisa el internet e inténtalo otra vez.', true); }
     cargar();
   });
   await cargar(); c.ciclo(cargar, 15000);
@@ -196,7 +196,7 @@ function enviarAOficial(c: Ctx, s: Servicio & { enviado_oficial?: string[] }, li
             ${r.sin_telegram.length ? `<p class="alerta-txt">Sin Telegram vinculado: ${esc(r.sin_telegram.join(', '))}. Pídeles darse de alta con t.me/SimubGtoBot?start=alta (compartir su número).</p>` : ''}
             <button class="btn" data-x>Cerrar</button></div>`;
           caja.querySelector('[data-x]')!.addEventListener('click', cerrar); avisarVentanas(); listo();
-        } catch (err) { c.aviso(c.errores[(err as Error).message] ?? 'No se pudo enviar. Revisa el internet.', true); b.disabled = false; b.textContent = 'Sí, enviar'; }
+        } catch (err) { c.aviso(c.errores[(err as Error).message] ?? 'No se envió. Revisa el internet e inténtalo otra vez.', true); b.disabled = false; b.textContent = 'Sí, enviar'; }
       });
     });
   }).catch(() => { caja.innerHTML = '<p class="alerta-txt">No se pudo cargar la lista de oficiales.</p>'; });
@@ -210,7 +210,7 @@ function enviarAInterno(c: Ctx, s: Servicio & { enviado_interno?: boolean }, lis
   fondo.querySelector<HTMLButtonElement>('#in-si')!.addEventListener('click', async (ev) => {
     const b = ev.currentTarget as HTMLButtonElement; b.disabled = true; b.textContent = 'Enviando…';
     try { await enviarInternoD(s.id); cerrar(); c.aviso('Enviado al grupo de comunicación interna.'); avisarVentanas(); listo(); }
-    catch (err) { c.aviso((err as Error).message === 'sin_grupo' ? 'Telegram no aceptó el mensaje. Intenta de nuevo; si sigue, escribe otra vez /vincular CÓDIGO dentro del grupo de comunicación interna (Ajustes › Grupos de Telegram).' : 'No se pudo enviar. Revisa el internet.', true); b.disabled = false; b.textContent = 'Sí, enviar al grupo'; }
+    catch (err) { c.aviso((err as Error).message === 'sin_grupo' ? 'Telegram no aceptó el mensaje. Intenta de nuevo; si sigue, escribe otra vez /vincular CÓDIGO dentro del grupo de comunicación interna (Ajustes › Grupos de Telegram).' : 'No se envió. Revisa el internet e inténtalo otra vez.', true); b.disabled = false; b.textContent = 'Sí, enviar al grupo'; }
   });
 }
 
@@ -260,7 +260,7 @@ export async function vistaServicios(c: Ctx) {
         <td>${esc(s.especificacion ?? '')}</td><td>${esc([s.colonia, s.lugar].filter(Boolean).join(', '))}</td><td class="nw">${esc(s.area_afectada ?? '')}</td><td class="nw">${esc(s.unidades.join(' / '))}</td>
         <td>${s.personal_num ?? ''}</td><td class="nw">${hora(s.h_despacho)}</td><td class="nw">${hora(s.h_base)}</td><td class="nw">${tot != null && tot >= 0 ? dur(tot) : ''}</td>
         <td class="nw">${s.estado === 'activo' ? '<em class="pill p-ambar">Activo</em>' : s.estado === 'anulado' ? '<em class="pill p-gris">Anulado</em>' : s.firmado ? '<em class="pill p-dorado">Firmado</em>' : ''}<a class="btn chico" href="#servicio/${s.id}">Abrir</a></td></tr>`;
-    }).join('') || '<tr><td colspan="13" class="tenue">Sin servicios en este mes.</td></tr>';
+    }).join('') || '<tr><td colspan="13" class="tenue">No hay servicios en este mes. Para registrar uno ya atendido usa «Capturar servicio».</td></tr>';
   };
   $('buscar').addEventListener('input', pintar); $('f-cls').addEventListener('change', pintar); pintar();
   document.getElementById('xls')?.addEventListener('click', () => {

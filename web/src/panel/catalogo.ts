@@ -2,6 +2,11 @@
 // Funciones puras: se prueban sin navegador.
 import type { Celda, Hoja } from './excel';
 
+// Cinco familias de color en lugar de un color por tipo de servicio:
+// fuego y gas · accidentes, caídas y rescates · pacientes · fauna · todo lo demás.
+const FAMILIA: Record<string, string> = { Incendios: '#C8102E', 'Fuga de gas': '#C8102E', Accidentes: '#D99A1E', Rescates: '#D99A1E', 'Caídas': '#D99A1E',
+  Pacientes: '#1F5FAD', 'Control de fauna': '#1E7A46' };
+export const familia = (grupo?: string | null) => (grupo && FAMILIA[grupo]) || '#8A9099';
 export interface Clase { id: string; grupo: string; nombre: string; color: string; orden: number; activo: boolean }
 
 export const MEDIOS = ['911', 'Radio', 'Teléfono de cabina', 'WhatsApp', 'App SIMUB', 'Presencial', 'Otro'];

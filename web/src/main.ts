@@ -3,6 +3,7 @@ import './seguridad';
 import './estilos.css';
 import 'leaflet/dist/leaflet.css';
 import './mejoras-ui.css';
+import './rediseno-app.css';
 import './accesibilidad';
 import L from 'leaflet';
 import { I } from './iconos';
@@ -62,6 +63,8 @@ function aviso(txt: string) {
 }
 const telEstacion = () => info?.config.estacion?.telefono?.replace(/\D/g, '') ?? '';
 
+const SIN_CONEXION = '<div class="vacio"><b>No hay conexión con la estación</b><p>Revisa tu internet y vuelve a abrir esta pantalla. Si es una emergencia, llama al 911.</p></div>';
+
 // ---------------------------------------------------------------- piezas
 const nav = (activo: string) => `
 <nav class="nav" aria-label="Navegación principal">
@@ -102,14 +105,12 @@ const vioBienvenida = () => { try { return sessionStorage.getItem(CLAVE_BV) === 
 function bienvenida() {
   app.innerHTML = `
   <main class="bienvenida">
-    <span class="bv-region">Guanajuato capital</span>
     <div class="bv-centro">
       <img src="${BASE}escudo.png" alt="Escudo de Bomberos SIMUB Voluntarios, A.C." class="bv-escudo">
-      <h1>SIMUB</h1><p>Reporte de emergencias</p>
+      <h1>SIMUB</h1><p>Reporte de emergencias en Guanajuato capital</p>
     </div>
     <div class="bv-pie">
-      <button class="boton dorado" id="comenzar" type="button">Comenzar</button>
-      <p class="lema">Honor, valor y servicio</p>
+      <button class="boton dorado" id="comenzar" type="button">Reportar una emergencia</button>
       <div class="credito"><img src="${BASE}geoug-clara.png" alt=""><span>Desarrollado por <b>GEO UG Developers</b></span></div>
       <p class="legal-claro">Al continuar aceptas los <a href="#/terminos">términos de uso</a> y el <a href="#/privacidad">aviso de privacidad</a>.</p>
     </div>
@@ -128,7 +129,7 @@ function inicio() {
   <header class="cab-inicio">
     <div class="fila-marca">
       <img src="${BASE}escudo-192.png" alt="" class="escudo-chico">
-      <div><b>SIMUB</b><span>Bomberos Voluntarios · Guanajuato</span></div>
+      <div><b>SIMUB</b><span>Bomberos Voluntarios de Guanajuato</span></div>
       <a class="redondo borde" href="#/mis" aria-label="Mis reportes">${I.campana(22)}</a>
     </div>
     <a class="banner-911" href="tel:911"><span class="ic">${I.tel(22)}</span><span><b>¿Hay vidas en riesgo? Llama al 911</b><small>La app no sustituye una llamada de emergencia</small></span></a>
@@ -136,8 +137,8 @@ function inicio() {
   <main class="pantalla">
     <h2 class="titulo">¿Qué quieres reportar?</h2>
     <div class="rejilla">
-      ${ORDEN_TIPOS.map((t) => { const f = FORMULARIOS[t]; return `<a class="tarjeta-tipo" href="#/reportar/${t}">
-        <span class="ic" style="background:${f.tinte};color:${f.color}">${I[t](26)}</span><b>${f.nombre}</b></a>`; }).join('')}
+      ${ORDEN_TIPOS.map((t) => { const f = FORMULARIOS[t]; return `<a class="tarjeta-tipo" href="#/reportar/${t}" style="--c:${f.color}">
+        <span class="ic">${I[t](32)}</span><b>${f.nombre}</b></a>`; }).join('')}
     </div>
     <a class="tarjeta-revision" href="#/revision"><span class="ic">${I.revision(22)}</span>
       <span><b>Solicitar revisión de seguridad</b><small>Agenda una visita a tu domicilio o negocio</small></span>${I.flecha(20)}</a>
@@ -291,7 +292,7 @@ function formulario(tipo: string) {
       location.hash = `#/seguimiento/${r.id}?nuevo`;
     } catch (e) {
       const m = (e as Error).message;
-      aviso(m === 'limite' ? 'Enviaste muchos reportes en poco tiempo. Espera un momento o llama al 911.' : 'No se pudo enviar. Revisa tu conexión o llama al 911.');
+      aviso(m === 'limite' ? 'Enviaste muchos reportes en poco tiempo. Espera un momento o llama al 911.' : 'No se envió. Revisa tu internet e inténtalo otra vez, o llama al 911.');
       boton.disabled = false; boton.innerHTML = `${I.enviar(20)} Enviar reporte a SIMUB`;
     }
   });
@@ -352,7 +353,7 @@ function dialogoAgregar(id: string) {
   $('dlg-si').addEventListener('click', async () => {
     const t = $<HTMLTextAreaElement>('dlg-txt').value.trim(); if (!t) return;
     try { await agregarInfo(id, t); cerrar(); aviso('Información enviada a la estación.'); ir(); }
-    catch { aviso('No se pudo enviar. Revisa tu conexión.'); }
+    catch { aviso('No se envió. Revisa tu internet e inténtalo otra vez.'); }
   });
 }
 
@@ -364,13 +365,13 @@ function mis() {
   Promise.all([misReportes(), misRevisiones()]).then(([rs, vs]) => {
     $('lista').innerHTML = (rs.length || vs.length) ? `
       ${rs.length ? `<h2 class="sec">Reportes</h2>${rs.map((r) => { const f = FORMULARIOS[r.tipo]; return `<a class="fila-rep" href="#/seguimiento/${r.id}">
-        <span class="ic" style="background:${f.tinte};color:${f.color}">${I[r.tipo](22)}</span>
-        <span><b>${esc(f.nombre)}</b><small>${esc(r.folio)} · ${hora(r.creado_en)}</small></span><em class="pill ${ESTADO[r.estado].cls}">${ESTADO[r.estado].txt}</em></a>`; }).join('')}` : ''}
+        <span class="ic" style="color:${f.color}">${I[r.tipo](24)}</span>
+        <span><b class="folio">${esc(r.folio)}</b><small>${esc(f.nombre)}, ${hora(r.creado_en)}</small></span><em class="pill ${ESTADO[r.estado].cls}">${ESTADO[r.estado].txt}</em></a>`; }).join('')}` : ''}
       ${vs.length ? `<h2 class="sec">Revisiones de seguridad</h2>${vs.map((v) => `<a class="fila-rep" href="#/revision/${v.id}">
-        <span class="ic" style="background:#F5ECD9;color:#7A5A17">${I.revision(22)}</span>
-        <span><b>Revisión · ${esc(v.folio)}</b><small>${v.fecha ? fechaLarga(v.fecha) : hora(v.creado_en)}</small></span><em class="pill ${ESTADO_REV[v.estado].cls}">${ESTADO_REV[v.estado].txt}</em></a>`).join('')}` : ''}`
+        <span class="ic" style="color:#7A5A17">${I.revision(24)}</span>
+        <span><b class="folio">${esc(v.folio)}</b><small>Revisión de seguridad, ${v.fecha ? fechaLarga(v.fecha) : hora(v.creado_en)}</small></span><em class="pill ${ESTADO_REV[v.estado].cls}">${ESTADO_REV[v.estado].txt}</em></a>`).join('')}` : ''}`
       : `<div class="vacio">${I.lista(40)}<b>Aún no tienes reportes</b><p>Cuando reportes una emergencia podrás seguirla aquí en tiempo real.</p><a class="boton" href="#/inicio">Reportar</a></div>`;
-  }).catch(() => { $('lista').innerHTML = '<p class="tenue">Sin conexión con el servidor.</p>'; });
+  }).catch(() => { $('lista').innerHTML = SIN_CONEXION; });
 }
 
 // ---------------------------------------------------------------- revisión de seguridad
@@ -419,7 +420,7 @@ function revisionForm() {
       location.hash = `#/revision/${r.id}`;
       aviso('Solicitud enviada. La estación te propondrá una fecha.');
     } catch (e) {
-      aviso((e as Error).message === 'limite' ? 'Ya enviaste varias solicitudes hoy.' : 'No se pudo enviar. Revisa tu conexión.');
+      aviso((e as Error).message === 'limite' ? 'Ya enviaste varias solicitudes hoy.' : 'No se envió. Revisa tu internet e inténtalo otra vez.');
       boton.disabled = false; boton.innerHTML = `${I.calendario(20)} Solicitar visita`;
     }
   });
@@ -442,12 +443,12 @@ function revisionEstado(id: string) {
       <div id="caja-avisos"></div>`;
     tarjetaAvisos('caja-avisos', 'Activa los avisos y te diremos cuando la estación proponga la fecha, y un día antes de la visita.');
     document.getElementById('confirmar')?.addEventListener('click', async () => {
-      try { await responderRevision(v.id, true); aviso('Visita confirmada.'); cargar(); } catch { aviso('No se pudo confirmar.'); }
+      try { await responderRevision(v.id, true); aviso('Visita confirmada.'); cargar(); } catch { aviso('No se confirmó. Revisa tu internet e inténtalo otra vez.'); }
     });
     document.getElementById('otra')?.addEventListener('click', async () => {
       const nota = prompt('¿Qué día u horario te queda mejor?') ?? '';
       if (!nota.trim()) return;
-      try { await responderRevision(v.id, false, nota); aviso('Le avisamos a la estación.'); cargar(); } catch { aviso('No se pudo enviar.'); }
+      try { await responderRevision(v.id, false, nota); aviso('Le avisamos a la estación.'); cargar(); } catch { aviso('No se envió. Revisa tu internet e inténtalo otra vez.'); }
     });
   };
   const cargar = () => misRevisiones().then((xs) => pintar(xs.find((x) => x.id === id))).catch(() => { $('contenido').innerHTML = '<p class="tenue">Sin conexión.</p>'; });
@@ -473,7 +474,7 @@ function noticias() {
     $('lista').innerHTML = `${d ? `<a class="noticia-dest" href="#/noticia/${d.id}">${d.foto ? `<img src="${urlFotoNoticia(d.foto)}" alt="">` : `<div class="sin-foto">${I.noticias(40)}</div>`}
       <div><em class="pill p-dorado">${CAT[d.categoria] ?? ''}</em><b>${esc(d.titulo)}</b><small>${hora(d.publicada_en)}</small></div></a>` : ''}
       ${resto.map((n) => tarjetaNoticia(n!)).join('')}`;
-  }).catch(() => { $('lista').innerHTML = '<p class="tenue">Sin conexión con el servidor.</p>'; });
+  }).catch(() => { $('lista').innerHTML = SIN_CONEXION; });
 }
 const tarjetaNoticia = (n: Noticia) => `<a class="fila-noticia" href="#/noticia/${n.id}">
   ${n.foto ? `<img src="${urlFotoNoticia(n.foto)}" alt="">` : `<span class="sin-foto">${I.noticias(24)}</span>`}
@@ -546,7 +547,7 @@ function apoya() {
     }));
     document.getElementById('copiar-todo')?.addEventListener('click', () => copiar(todo(), 'Datos copiados.'));
     document.getElementById('compartir-don')?.addEventListener('click', () => { navigator.share({ title: 'Donativo SIMUB', text: todo() }).catch(() => {}); });
-  }).catch(() => { $('contenido').innerHTML = '<p class="tenue">Sin conexión con el servidor.</p>'; });
+  }).catch(() => { $('contenido').innerHTML = SIN_CONEXION; });
 }
 
 // ---------------------------------------------------------------- voluntariado (formulario)
@@ -581,7 +582,7 @@ function voluntario() {
         <p>Recibimos tu solicitud. La estación te contactará por teléfono.</p>
         ${correo ? `<a class="boton claro" href="mailto:${esc(correo)}?subject=${encodeURIComponent('Solicitud de voluntariado')}&body=${encodeURIComponent(`Nombre: ${p.nombre}\nEdad: ${p.edad}\nTeléfono: ${p.telefono}\nEscolaridad: ${p.escolaridad}\nActualmente: ${p.ocupacion}\nDisponibilidad: ${(p.disponibilidad as string[]).join(', ')}\n\n${p.motivo ?? ''}`)}">Enviar también por correo</a>` : ''}
         <a class="boton" href="#/noticias">Volver</a></section>`;
-    } catch (err) { aviso((err as Error).message === 'limite_reportes' ? 'Ya enviaste una solicitud hoy.' : 'No se pudo enviar. Revisa tu conexión.'); b.disabled = false; b.textContent = 'Enviar solicitud'; }
+    } catch (err) { aviso((err as Error).message === 'limite_reportes' ? 'Ya enviaste una solicitud hoy.' : 'No se envió. Revisa tu internet e inténtalo otra vez.'); b.disabled = false; b.textContent = 'Enviar solicitud'; }
   });
 }
 

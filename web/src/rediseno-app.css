@@ -1,0 +1,76 @@
+/* =====================================================================================
+   SIMUB · App ciudadana · Rediseño «rotulación de unidad»
+   Se carga después de estilos.css. Ver «Análisis de diseño» (frontend-design).
+   - Fondo concreto en lugar de crema; tinta neutra; rojo, ámbar y verde sólo para estado.
+   - Dos radios: 4 px (datos y controles) y 12 px (objetos y diálogos).
+   - Sin etiquetas en mayúsculas espaciadas; folios y nombres en Barlow Condensed.
+   - Filas con barra de color en lugar de tarjetas con ícono en cuadrito.
+   ===================================================================================== */
+
+:root {
+  --fondo: #EDEEF0; --tinta: #1C1F24; --tenue: #555B63; --borde: #D2D5DA; --linea: #E2E4E8;
+  --rojo: #C8102E; --rojo-t: #FBE4E7; --verde: #1E7A46; --verde-t: #DCEFE3; --ambar: #8A5300; --ambar-t: #FBEBCB;
+  --r1: 4px; --r2: 12px;
+}
+
+/* ---------- Encabezados -------------------------------------------------------------- */
+.cab-inicio { border-radius: 0; padding-bottom: 18px; gap: 14px; }
+.fila-marca span { color: #EFDDDF; }
+/* Aviso del 911: franja roja, no tarjeta blanca que compite con los tipos. */
+.banner-911 { background: var(--rojo); color: #fff; border-radius: var(--r1); padding: 10px 12px; gap: 10px; }
+.banner-911 .ic { background: none; width: auto; height: auto; border-radius: 0; }
+.banner-911 small { color: rgba(255,255,255,.88); }
+
+/* ---------- Títulos y etiquetas ------------------------------------------------------ */
+.titulo { font-size: 28px; }
+.sec { text-transform: none; letter-spacing: 0; font-size: 19px; font-weight: 700; color: var(--tinta);
+  font-family: 'Barlow Condensed', 'Barlow', sans-serif; margin-top: 6px; }
+.fila-noticia em { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; }
+
+/* ---------- ¿Qué quieres reportar? -------------------------------------------------- */
+.rejilla { gap: 8px; }
+.tarjeta-tipo { border-radius: var(--r2); box-shadow: none; border: 1px solid var(--linea); border-left: 8px solid var(--c, var(--guinda));
+  min-height: 104px; padding: 14px 14px 12px; justify-content: space-between; gap: 10px; }
+.tarjeta-tipo .ic { background: none; width: auto; height: auto; border-radius: 0; justify-content: flex-start; color: var(--c, var(--guinda)); }
+.tarjeta-tipo b { font: 700 22px/1.05 'Barlow Condensed', 'Barlow', sans-serif; }
+/* Incendio y Accidente: los más reportados, más altos. */
+.rejilla > .tarjeta-tipo:nth-child(-n+2) { min-height: 132px; }
+.rejilla > .tarjeta-tipo:nth-child(-n+2) b { font-size: 28px; }
+.tarjeta-revision { border: 1px solid var(--linea); border-left: 8px solid var(--dorado); border-radius: var(--r2); }
+.tarjeta-revision .ic { background: none; width: auto; height: auto; border-radius: 0; }
+
+/* ---------- Superficies: dos radios --------------------------------------------------- */
+.tarjeta, .noticia-dest, .articulo, .hero-apoya, .tarjeta-vol { border-radius: var(--r2); }
+.ic, .ic.verde, .fila-rep .ic, .foto, .mapa-caja, .fila-noticia img, .fila-noticia .sin-foto, .articulo img,
+.campo input, .campo textarea, .dialogo textarea, .chip-op, .pill, .monto, .copiar, .necesidades li,
+.aviso-seg, .aviso-info, .consejo, .estado-grande, .toast, .mapa-caja .etiqueta { border-radius: var(--r1); }
+.boton { border-radius: var(--r2); }
+.dialogo { border-radius: var(--r2) var(--r2) 0 0; }
+.campo input, .campo textarea, .dialogo textarea { background: #fff; }
+.aviso-seg, .aviso-info, .consejo { border: 0; border-left: 4px solid var(--cafe); background: #FFF6E0; }
+/* Sin degradados decorativos. */
+.tarjeta-vol { background: var(--guinda); }
+
+/* ---------- Mis reportes: filas con barra de estado ---------------------------------- */
+.fila-rep { border-radius: var(--r1); border-left: 6px solid var(--borde); padding: 12px 12px 12px 10px; }
+.fila-rep:has(.p-rojo) { border-left-color: var(--rojo); }
+.fila-rep:has(.p-ambar), .fila-rep:has(.p-dorado) { border-left-color: #D99A1E; }
+.fila-rep:has(.p-verde) { border-left-color: var(--verde); }
+.fila-rep .ic { background: none !important; width: 28px; height: 28px; }
+.fila-rep .folio { font: 700 20px/1 'Barlow Condensed', 'Barlow', sans-serif; color: var(--tinta); font-variant-numeric: tabular-nums; }
+/* El estado como palabra con color, no como píldora. */
+.fila-rep .pill { background: none; padding: 0; font-size: 14px; }
+.p-rojo { color: var(--rojo); } .p-ambar, .p-dorado { color: var(--ambar); } .p-verde { color: var(--verde); } .p-gris { color: var(--tenue); }
+
+/* ---------- Navegación inferior ------------------------------------------------------- */
+.nav a { color: var(--tenue); }
+.nav a.on { color: var(--guinda); box-shadow: inset 0 3px 0 var(--guinda); }
+
+/* ---------- Bienvenida ---------------------------------------------------------------- */
+.bienvenida { background: var(--guinda); justify-content: center; gap: 48px; }
+.bv-centro p { font-size: 18px; }
+.bv-pie { gap: 14px; }
+
+/* ---------- Formulario --------------------------------------------------------------- */
+.chip-op.on { border-width: 2px; }
+.pie-fijo, .nav { border-top-color: var(--borde); }

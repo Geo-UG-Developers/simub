@@ -115,7 +115,7 @@ export async function vistaControl(c: Ctx) {
     btn.addEventListener('click', async () => {
       const ids = [...$('ctl').querySelectorAll<HTMLInputElement>('[data-aud]:checked')].map((i) => +i.dataset.aud!);
       if (!confirm(`¿Borrar ${ids.length} entradas? Quedará anotado que se borraron.`)) return;
-      try { await borrarAuditoria(ids); vistaControl(c); } catch { c.aviso('No se pudo borrar.', true); }
+      try { await borrarAuditoria(ids); vistaControl(c); } catch { c.aviso('No se borró. Revisa el internet e inténtalo otra vez.', true); }
     });
   }
 }
@@ -199,7 +199,7 @@ export async function vistaVoluntarios(c: Ctx) {
       <td><select data-vol="${v.id}">${EST.map(([k, t]) => `<option value="${k}" ${v.estado === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td></tr>`).join('')
       || '<tr><td colspan="9" class="tenue">Aún no hay solicitudes.</td></tr>'}</tbody></table></div></section>`;
   $('vol').querySelectorAll<HTMLSelectElement>('[data-vol]').forEach((s) => s.addEventListener('change', async () => {
-    try { await estadoVoluntario(s.dataset.vol!, s.value); c.aviso('Estado actualizado.'); } catch { c.aviso('No se pudo cambiar.', true); }
+    try { await estadoVoluntario(s.dataset.vol!, s.value); c.aviso('Estado actualizado.'); } catch { c.aviso('No se cambió. Revisa el internet e inténtalo otra vez.', true); }
   }));
 }
 
