@@ -4,25 +4,23 @@ Using access token from env var...
 Supabase CLI 2.122.0
 Using profile: supabase (supabase.co)
 Using access token from env var...
-2026/12/07 15:43:23 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj
-2026/12/07 15:43:23 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/api-keys
-2026/12/07 15:43:24 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/config/storage
-2026/12/07 15:43:24 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/config/database/pooler
-2026/12/07 15:43:24 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/rest/v1/
-2026/12/07 15:43:25 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/auth/v1/health
-2026/12/07 15:43:25 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/storage/v1/version
+2026/12/07 20:36:30 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj
+2026/12/07 20:36:30 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/api-keys
+2026/12/07 20:36:31 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/config/storage
+2026/12/07 20:36:31 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/config/database/pooler
+2026/12/07 20:36:31 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/rest/v1/
+2026/12/07 20:36:33 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/auth/v1/health
+2026/12/07 20:36:33 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/storage/v1/version
 Finished supabase link.
-A new version of Supabase CLI is available: v3.5.0 (currently installed v2.122.0)
-We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
 Connecting to remote database...
 Do you want to push these migrations to the remote database?
- • 20261207000100_asistencia.sql
+ • 20261208000100_chat_encuesta.sql
  [Y/n] y
-Applying migration 20261207000100_asistencia.sql...
+Applying migration 20261208000100_chat_encuesta.sql...
 Seed files are up to date.
 Finished supabase db push.
-A new version of Supabase CLI is available: v3.5.0 (currently installed v2.122.0)
-We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+Uploading asset (reportar): supabase/functions/_shared/servicios.ts
+Deploying Function: salud
 Uploading asset (salud): supabase/functions/salud/index.ts
 Uploading asset (salud): supabase/functions/_shared/servicios.ts
 Deploying Function: tareas
@@ -41,11 +39,9 @@ Uploading asset (telegram): supabase/functions/_shared/alerta.ts
 Uploading asset (telegram): supabase/functions/_shared/servicio_tg.ts
 Deployed Functions on project mgvlvqhnnfhaytjkrtqj: acceso, alta, avisos, huella, panel, reportar, salud, tareas, telegram
 You can inspect your deployment in the Dashboard: https://supabase.com/dashboard/project/mgvlvqhnnfhaytjkrtqj/functions
-A new version of Supabase CLI is available: v3.5.0 (currently installed v2.122.0)
-We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+│
+◇  Setting secrets...
 Finished supabase secrets set.
-A new version of Supabase CLI is available: v3.5.0 (currently installed v2.122.0)
-We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
 --- Bot
 {"ok":true,"result":{"id":8261618880,"is_bot":true,"first_name":"Bot SIMUB App","username":"SimubGtoBot","active_usernames":["SimubGtoBot"],"can_join_groups":true,"can_read_all_group_messages":false,"supports_inline_queries":false,"needs_inline_query_location":false,"supports_guest_queries":false,"can_connect_to_business":false,"has_main_web_app":false,"has_topics_enabled":false,"has_topic_sidebar":false,"allows_users_to_create_topics":false,"can_manage_bots":false,"supports_join_request_queries":false}}
 --- Webhook
