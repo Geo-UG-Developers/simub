@@ -42,22 +42,6 @@ jobs:
       - name: Compilar
         working-directory: web
         run: npm ci && npm run build
-      # Piloto: la rama «piloto» se compila aparte y se publica en /piloto/ (mismo dominio: huellas, captcha y servidor funcionan igual).
-      # Si algo falla aquí, el sitio oficial se publica igual.
-      - name: Piloto · descargar rama
-        id: piloto
-        continue-on-error: true
-        uses: actions/checkout@v4
-        with:
-          ref: piloto
-          path: piloto-src
-      - name: Piloto · compilar en /piloto/
-        if: steps.piloto.outcome == 'success'
-        continue-on-error: true
-        working-directory: piloto-src/web
-        env:
-          BASE_PATH: /piloto/
-        run: npm ci && npm run build && rm -rf ../../web/dist/piloto && cp -r dist ../../web/dist/piloto
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
