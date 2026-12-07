@@ -175,3 +175,19 @@ body.modo-qr { background: #F4F5F7; }
 .as-qr-cel svg { width: 100%; height: 100%; display: block; }
 .as-al-cel p { margin: 6px 0 0; }
 @media (max-width: 520px) { .as-al-cel { flex-direction: column; align-items: flex-start; } }
+
+/* Chat con quien reporta */
+.chat-det { margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--borde, #D2D5DA); }
+.chat-det h3 { margin: 0 0 8px; }
+.cm-lista { list-style: none; margin: 0 0 8px; padding: 0; max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.cm { max-width: 88%; padding: 8px 10px; border-radius: 8px; background: #F1F2F4; }
+.cm small { display: block; font-size: 12px; color: #5C6168; margin-bottom: 2px; }
+.cm p { margin: 0; white-space: pre-wrap; }
+.cm-ciudadano { align-self: flex-start; background: #FFF3D6; }
+.cm-asistente { align-self: flex-start; background: #ECEEF1; }
+.cm-cabina { align-self: flex-end; background: #6E1C22; color: #fff; } .cm-cabina small { color: #F1D9DB; }
+.cm-form { display: flex; gap: 8px; align-items: flex-end; } .cm-form textarea { flex: 1; font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #C9CDD3; resize: vertical; }
+.enlace { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.encuesta-det { margin: 10px 0; }
+html.oscuro .cm { background: #2A2D33; } html.oscuro .cm-ciudadano { background: #3A3220; } html.oscuro .cm small { color: #A9AEB6; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

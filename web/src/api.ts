@@ -108,7 +108,30 @@ export async function infoPublica(fresca = false): Promise<InfoPublica> {
   cacheInfo = data as InfoPublica;
   return cacheInfo;
 }
-export const urlFotoNoticia = (ruta: string) => `${SUPABASE_URL}/storage/v1/object/public/noticias/${ruta}`;
+// Una ruta que empieza con «/» es una foto servida por la propia app (public/noticias).
+export const urlFotoNoticia = (ruta: string) => ruta.startsWith('/') ? `${import.meta.env.BASE_URL}${ruta.slice(1)}` : `${SUPABASE_URL}/storage/v1/object/public/noticias/${ruta}`;
+
+// ---------------------------------------------------------------- chat del reporte y encuesta
+export type MsjChat = { id: number; de: 'ciudadano' | 'asistente' | 'cabina'; texto: string; opciones: string[] | null; nombre: string | null; en: string };
+export async function chatCiudadano(reporte: string): Promise<MsjChat[]> {
+  await asegurarSesion();
+  const { data, error } = await db.rpc('chat_ciudadano', { p_reporte: reporte });
+  if (error) throw error; return (data ?? []) as MsjChat[];
+}
+export async function chatEnviar(reporte: string, texto: string): Promise<MsjChat[]> {
+  await asegurarSesion();
+  const { data, error } = await db.rpc('chat_ciudadano_enviar', { p_reporte: reporte, p_texto: texto });
+  if (error) throw new Error(error.message); return (data ?? []) as MsjChat[];
+}
+export async function encuestaResponder(reporte: string, calificacion: number, comentario: string) {
+  await asegurarSesion();
+  const { error } = await db.rpc('encuesta_responder', { p_reporte: reporte, p_calificacion: calificacion, p_comentario: comentario });
+  if (error) throw new Error(error.message);
+}
+export async function misEncuestas(): Promise<string[]> {
+  await asegurarSesion();
+  const { data } = await db.rpc('mis_encuestas'); return (data ?? []) as string[];
+}
 
 /** Reduce la foto a máx. 1600 px y JPEG ~80 %. */
 export async function comprimir(archivo: File): Promise<Blob> {

@@ -13,11 +13,12 @@ import { I } from './iconos';
 import { FORMULARIOS, INMUEBLES, MOTIVOS_REVISION, ORDEN_TIPOS, resumen, type Tipo } from './formularios';
 import {
   activarAvisos, agregarInfo, comprimir, enviarReporte, enviarVoluntario, estadoAvisos, infoPublica, misReportes, misRevisiones,
-  registrarServiceWorker, responderRevision, solicitarRevision, urlFotoNoticia,
+  registrarServiceWorker, responderRevision, solicitarRevision, urlFotoNoticia, chatCiudadano, chatEnviar, encuestaResponder, misEncuestas, type MsjChat,
   type Estado, type InfoPublica, type MiReporte, type MiRevision, type Noticia,
 } from './api';
 import { prepararSonido, sonarEnviado } from './sonido';
 import { PRIVACIDAD, TERMINOS } from './legal';
+import { AUXILIOS } from './auxilios';
 
 const BASE = import.meta.env.BASE_URL;
 const app = document.getElementById('app')!;
@@ -165,6 +166,8 @@ function inicio() {
       ${ORDEN_TIPOS.map((t) => { const f = FORMULARIOS[t]; return `<li><a href="#/reportar/${t}" style="--c:${f.color}">
         <span class="lt-ic">${I[t](26)}</span><span class="lt-txt"><b>${f.nombre}</b><small>${DESC_TIPO[t]}</small></span>${I.flecha(18)}</a></li>`; }).join('')}
     </ul>
+    <a class="tarjeta-revision" href="#/auxilios"><span class="ic">${I.cruz(22)}</span>
+      <span><b>Primeros auxilios</b><small>Qué hacer mientras llega la ayuda</small></span>${I.flecha(20)}</a>
     <a class="tarjeta-revision" href="#/revision"><span class="ic">${I.revision(22)}</span>
       <span><b>Solicitar revisión de seguridad</b><small>Agenda una visita a tu domicilio o negocio</small></span>${I.flecha(20)}</a>
   </main></div>${nav('inicio')}`;
@@ -342,12 +345,15 @@ function seguimiento(id: string, nuevo: boolean) {
       </section>
       ${r.estado !== 'cerrado' && r.estado !== 'falso' ? `<section class="consejo">${I.escudo(22)}<span><b>Mientras llega la unidad</b>${esc(f.consejo)}</span></section>` : ''}
       <div id="caja-avisos"></div>
+      ${r.estado !== 'falso' ? `<a class="fila-chat" href="#/chat/${r.id}">${I.mensaje(22)}<span><b>Chat con la cabina</b><small>Primero te pregunta un asistente; después te atiende una persona</small></span>${I.flecha(18)}</a>` : ''}
+      <div id="caja-encuesta"></div>
       <div class="dos">
         <a class="boton claro" href="${telEstacion() ? `tel:${telEstacion()}` : 'tel:911'}">${I.tel(18)} ${telEstacion() ? 'Llamar a la estación' : 'Llamar al 911'}</a>
         <button type="button" class="boton claro" id="agregar">${I.mas(18)} Agregar información</button>
       </div>
       ${r.agregados ? `<p class="tenue centro">Agregaste información ${r.agregados} ${r.agregados === 1 ? 'vez' : 'veces'}.</p>` : ''}`;
     tarjetaAvisos('caja-avisos');
+    if (r.estado === 'cerrado') encuesta(r.id);
     $('agregar').addEventListener('click', () => dialogoAgregar(r.id));
   };
   app.innerHTML = `
@@ -511,7 +517,7 @@ function noticia(id: string) {
     const n = i.noticias.find((x) => x.id === id);
     $('contenido').innerHTML = n ? `<article class="articulo">${n.foto ? `<img src="${urlFotoNoticia(n.foto)}" alt="">` : ''}
       <em class="pill p-dorado">${CAT[n.categoria] ?? ''}</em><h1>${esc(n.titulo)}</h1><small class="tenue">${fechaLarga(n.publicada_en)}</small>
-      ${esc(n.texto).split(/\n+/).map((p) => `<p>${p}</p>`).join('')}</article>` : '<p class="tenue">Esta noticia ya no está disponible.</p>';
+      ${esc(n.texto).split(/\n+/).map((p) => `<p>${p.replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.includes('facebook.com/reel') ? 'Ver el video en Facebook' : u}</a>`)}</p>`).join('')}</article>` : '<p class="tenue">Esta noticia ya no está disponible.</p>';
   }).catch(() => { $('contenido').innerHTML = '<p class="tenue">Sin conexión.</p>'; });
 }
 
@@ -574,6 +580,81 @@ function apoya() {
     document.getElementById('copiar-todo')?.addEventListener('click', () => copiar(todo(), 'Datos copiados.'));
     document.getElementById('compartir-don')?.addEventListener('click', () => { navigator.share({ title: 'Donativo SIMUB', text: todo() }).catch(() => {}); });
   }).catch(() => { $('contenido').innerHTML = SIN_CONEXION; });
+}
+
+// ---------------------------------------------------------------- encuesta (al cerrar el reporte)
+function encuesta(id: string) {
+  misEncuestas().then((ya) => {
+    const caja = document.getElementById('caja-encuesta'); if (!caja) return;
+    if (ya.includes(id)) { caja.innerHTML = '<p class="tenue centro">Gracias por calificar la atención.</p>'; return; }
+    let cal = 0;
+    caja.innerHTML = `<section class="tarjeta encuesta"><h2 class="sec">¿Cómo te atendimos?</h2>
+      <div class="estrellas" role="radiogroup" aria-label="Calificación de 1 a 5">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="false" data-n="${n}" aria-label="${n} de 5">★</button>`).join('')}</div>
+      <label class="campo" hidden id="enc-com"><span>¿Algo que quieras contarnos? <small class="tenue">(opcional)</small></span><textarea id="enc-txt" rows="2" maxlength="400"></textarea></label>
+      <button class="boton" id="enc-enviar" type="button" hidden>Enviar calificación</button></section>`;
+    caja.querySelectorAll<HTMLButtonElement>('[data-n]').forEach((b) => b.addEventListener('click', () => {
+      cal = +b.dataset.n!;
+      caja.querySelectorAll<HTMLButtonElement>('[data-n]').forEach((x) => { const on = +x.dataset.n! <= cal; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(+x.dataset.n! === cal)); });
+      $('enc-com').hidden = false; $('enc-enviar').hidden = false;
+    }));
+    $('enc-enviar').addEventListener('click', async () => {
+      try { await encuestaResponder(id, cal, $<HTMLTextAreaElement>('enc-txt').value); caja.innerHTML = '<p class="tenue centro">Gracias. Tu calificación nos ayuda a mejorar.</p>'; }
+      catch { aviso('No se envió. Inténtalo de nuevo.'); }
+    });
+  }).catch(() => {});
+}
+
+// ---------------------------------------------------------------- chat con la cabina
+function chat(id: string) {
+  app.innerHTML = `${cabecera('Chat con la cabina', `#/seguimiento/${id}`)}
+  <main class="pantalla chat-pantalla">
+    <p class="aviso-info">${I.escudo(20)}<span>Usa este chat sólo para información de tu reporte. Los mensajes quedan registrados. <b>Si hay vidas en riesgo, llama al 911.</b></span></p>
+    <ol class="chat-lista" id="chat-lista" aria-live="polite"><li class="tenue">Cargando…</li></ol>
+  </main>
+  <form class="chat-pie" id="chat-form">
+    <div class="chat-rapidas" id="chat-rapidas"></div>
+    <div class="chat-escribir"><label class="oculto" for="chat-txt">Mensaje</label>
+      <textarea id="chat-txt" rows="1" maxlength="600" placeholder="Escribe un mensaje"></textarea>
+      <button class="chat-enviar" type="submit" aria-label="Enviar">${I.enviar(20)}</button></div>
+  </form>`;
+  let ultimo = -1;
+  const pintar = (ms: MsjChat[]) => {
+    const ult = ms.length ? ms[ms.length - 1].id : 0; if (ult === ultimo) return; ultimo = ult;
+    $('chat-lista').innerHTML = ms.map((m) => `<li class="burbuja b-${m.de}"><small>${m.de === 'ciudadano' ? 'Tú' : m.de === 'asistente' ? 'Asistente de SIMUB' : esc(m.nombre ?? 'Cabina SIMUB')} · ${new Date(m.en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</small><p>${esc(m.texto)}</p></li>`).join('');
+    const ultM = ms[ms.length - 1];
+    $('chat-rapidas').innerHTML = ultM?.de === 'asistente' && ultM.opciones ? ultM.opciones.map((o) => `<button type="button" class="rapida">${esc(o)}</button>`).join('') : '';
+    $('chat-rapidas').querySelectorAll<HTMLButtonElement>('.rapida').forEach((b) => b.addEventListener('click', () => enviar(b.textContent ?? '')));
+    window.scrollTo(0, document.body.scrollHeight);
+  };
+  const enviar = async (t: string) => {
+    t = t.trim(); if (!t) return;
+    try { pintar(await chatEnviar(id, t)); $<HTMLTextAreaElement>('chat-txt').value = ''; }
+    catch (e) { const m = (e as Error).message; aviso(m === 'espera' ? 'Espera un momento antes de enviar otro mensaje.' : m === 'limite' ? 'Llegaste al límite de mensajes. Llama a la estación.' : 'No se envió. Revisa tu internet.'); }
+  };
+  $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); enviar($<HTMLTextAreaElement>('chat-txt').value); });
+  const cargar = () => chatCiudadano(id).then(pintar).catch(() => { $('chat-lista').innerHTML = '<li class="tenue">No hay conexión. Si es urgente, llama al 911.</li>'; });
+  cargar(); sondeo = window.setInterval(cargar, 6000);
+}
+
+// ---------------------------------------------------------------- primeros auxilios
+function auxilios(tema?: string) {
+  const t = AUXILIOS.find((x) => x.id === tema);
+  if (!t) {
+    app.innerHTML = `<div class="con-nav">${cabecera('Primeros auxilios', '#/inicio')}<main class="pantalla">
+      <a class="banner-911" href="tel:911"><span class="ic">${I.tel(20)}</span><span><b>Primero, llama al 911</b><small>Estas indicaciones te ayudan mientras llega la ayuda</small></span></a>
+      <ul class="lista-tipos aux-lista">${AUXILIOS.map((x) => `<li><a href="#/auxilios/${x.id}"><span class="aux-mini" aria-hidden="true">${x.dibujo}</span><span class="lt-txt"><b>${x.titulo}</b><small>${x.cuando}</small></span>${I.flecha(18)}</a></li>`).join('')}</ul>
+      <p class="tenue chica">Información general basada en las guías de la Cruz Roja y de la American Heart Association. No sustituye un curso de primeros auxilios.</p>
+    </main></div>${nav('')}`;
+    return;
+  }
+  app.innerHTML = `${cabecera(t.titulo, '#/auxilios')}<main class="pantalla aux">
+    <figure class="aux-dibujo">${t.dibujo}</figure>
+    <p class="aux-cuando">${t.cuando}</p>
+    <a class="boton rojo" href="tel:911">${I.tel(18)} Llamar al 911</a>
+    <ol class="aux-pasos">${t.pasos.map((p) => `<li><span>${p}</span></li>`).join('')}</ol>
+    ${t.no.length ? `<section class="aux-no"><h2 class="sec">No hagas esto</h2><ul>${t.no.map((p) => `<li>${p}</li>`).join('')}</ul></section>` : ''}
+    <p class="tenue chica">Información general basada en las guías de la Cruz Roja y de la American Heart Association. No sustituye un curso de primeros auxilios.</p>
+  </main>`;
 }
 
 // ---------------------------------------------------------------- ajustes
@@ -667,6 +748,8 @@ function ir() {
     case 'apoya': return apoya();
     case 'voluntario': return voluntario();
     case 'ajustes': return ajustes();
+    case 'chat': return chat(arg);
+    case 'auxilios': return auxilios(arg);
     case 'privacidad': return legal('privacidad');
     case 'terminos': return legal('terminos');
     default: return inicio();

@@ -26,7 +26,7 @@ import { vistaForestal } from './forestal';
 import { vistaHerramientas } from './herramientas';
 import { vistaCapacitacion } from './capacitacion';
 import { marcarConQr, ofrecerGuardia, vistaAsistencia, vistaQr } from './asistencia';
-import { crearCuenta, guardia as leerGuardia, entrar, textoAcceso } from './datos';
+import { crearCuenta, guardia as leerGuardia, entrar, rpc as rpcPanel, textoAcceso } from './datos';
 import { activarClaves, campoClave } from './clave';
 import { alCambiar, avisarVentanas } from './ventanas';
 import { activarRespaldo, arrancarSesion, cambioTurno, copiaAutomatica, tarjetaRespaldo, terminarSesion, vistaControl, vistaVoluntarios } from './control';
@@ -570,7 +570,7 @@ async function vistaReportes(id?: string) {
   mapa = L.map('mapa').setView([21.019, -101.257], 13); capaBase(mapa);
   const capa = L.layerGroup().addTo(mapa);
   let filtro: 'activos' | 'todos' | 'sin_parte' = 'activos';
-  let xs: Reporte[] = []; let encuadrar = true;
+  let xs: Reporte[] = []; let encuadrar = true; let chatPend = new Set<string>();
   const pintar = () => {
     const act = xs.filter((r) => !ES_CIERRE(r.estado)), sinParte = xs.filter((r) => r.estado === 'cerrado' && !r.tiene_parte);
     const vis = filtro === 'todos' ? xs : filtro === 'activos' ? act : sinParte;
@@ -582,7 +582,7 @@ async function vistaReportes(id?: string) {
       <button class="rp-fila ${seleccion === r.id ? 'sel' : ''} ${r.estado === 'enviado' ? 'nuevo' : ''}" data-id="${r.id}" style="--c:${f.color}">
         <span class="ic-t" style="background:${f.color}">${I[r.tipo](16)}</span>
         <span class="rp-info"><b><span class="folio-r">${esc(r.folio)}</span> ${esc(f.nombre)}</b><small>${r.referencia ? esc(r.referencia) : 'Sin referencia'}</small></span>
-        <span class="rp-der"><em class="pill ${ESTADO[r.estado].cls}">${ESTADO[r.estado].txt}</em><small>${viejo ? fecha(r.creado_en) : `${IC_F.reloj}${dur(mi)}`}${r.escalado ? ' · <b class="alerta-txt">escalado</b>' : ''}${r.estado === 'cerrado' && !r.tiene_parte ? ' · <b class="alerta-txt">sin parte</b>' : ''}</small></span></button>`; }).join('')
+        <span class="rp-der"><em class="pill ${ESTADO[r.estado].cls}">${ESTADO[r.estado].txt}</em><small>${viejo ? fecha(r.creado_en) : `${IC_F.reloj}${dur(mi)}`}${r.escalado ? ' · <b class="alerta-txt">escalado</b>' : ''}${chatPend.has(r.id) ? ' · <b class="alerta-txt">mensaje nuevo</b>' : ''}${r.estado === 'cerrado' && !r.tiene_parte ? ' · <b class="alerta-txt">sin parte</b>' : ''}</small></span></button>`; }).join('')
       : `<div class="vacio-det">${I.check(26)}<p>${filtro === 'activos' ? 'No hay reportes abiertos.' : 'No hay reportes en esta vista.'}</p></div>`;
     raiz.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.id!, true)));
     capa.clearLayers(); const pts: L.LatLngTuple[] = [];
@@ -604,7 +604,10 @@ async function vistaReportes(id?: string) {
   const cerrarDet = () => { seleccion = null; $('detalle').hidden = true; $('lista').hidden = false; $('filtro').hidden = false; pintar(); };
   volverLista = cerrarDet;
   const cargar = async () => {
-    try { xs = await reportes(new Date(Date.now() - 30 * 864e5)); pintar(); } catch { aviso('Sin conexión con el servidor.', true); }
+    try {
+      const [r, cp] = await Promise.all([reportes(new Date(Date.now() - 30 * 864e5)), rpcPanel<{ reporte: string }[]>('chat_pendientes').catch(() => [])]);
+      xs = r; chatPend = new Set(cp.map((x) => x.reporte)); pintar();
+    } catch { aviso('Sin conexión con el servidor.', true); }
   };
   await cargar();
   if (seleccion) abrir(seleccion, true);
@@ -645,7 +648,9 @@ async function pintarDetalle(id: string, centrar: boolean) {
     ${d.servicio_id ? `<a class="btn primario" href="#servicio/${d.servicio_id}">Ver servicio y parte</a>`
       : d.estado !== 'falso' ? `<a class="btn primario btn-generar" href="#captura/${d.id}">${I.mas(18)} Generar servicio</a>` : ''}
     ${d.parte ? `<a class="btn" href="#parte/${d.id}">Parte anterior (formato simple)</a>` : ''}
+    <div id="encuesta-det"></div><section class="chat-det" id="chat-det" aria-label="Chat con quien reporta"></section>
     <h3>Historial</h3><ol class="hist"><li><b>Enviado</b> · ${horaCorta(d.creado_en)}</li>${d.historial.map((h) => `<li><b>${ESTADO[h.estado].txt}</b>${h.actor ? ` por ${esc(h.actor)}` : ''} · ${horaCorta(h.en)}</li>`).join('')}</ol>`;
+  pintarChat(id); pintarEncuesta(id);
   urlsFotos(d.fotos).then((us) => { const e = document.getElementById('fotos'); if (e) e.innerHTML = us.map((u) => `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Foto del reporte"></a>`).join(''); });
   const cambiar = async (e: Estado) => {
     try { await accion({ accion: 'estado', reporte: id, estado: e }); aviso(`Marcado: ${ESTADO[e].txt}.`); }
@@ -666,6 +671,45 @@ async function pintarDetalle(id: string, centrar: boolean) {
     try { await accion({ accion: 'deshacer', reporte: id }); aviso('Cambio deshecho.'); } catch (e) { aviso(ERRORES[(e as Error).message] ?? 'No se pudo deshacer.', true); }
     pintarDetalle(id, false);
   });
+}
+
+// ================================================================ CHAT CON QUIEN REPORTA
+type MsjChat = { id: number; de: 'ciudadano' | 'asistente' | 'cabina'; texto: string; nombre: string | null; en: string };
+let chatTimer: number | undefined;
+async function pintarChat(id: string) {
+  if (chatTimer) { clearInterval(chatTimer); chatTimer = undefined; }
+  const caja = document.getElementById('chat-det'); if (!caja) return;
+  let ultimo = -1;
+  const lista = (ms: MsjChat[]) => ms.length ? ms.map((m) => `<li class="cm cm-${m.de}"><small>${m.de === 'ciudadano' ? 'Quien reporta' : m.de === 'asistente' ? 'Asistente' : esc(m.nombre ?? 'Cabina')} · ${horaCorta(m.en)}</small><p>${esc(m.texto)}</p></li>`).join('')
+    : '<li class="tenue">Quien reporta aún no abre el chat. Puedes escribirle; lo verá en su seguimiento.</li>';
+  caja.innerHTML = `<h3>Chat con quien reporta</h3><ol class="cm-lista" id="cm-lista"><li class="tenue">Cargando…</li></ol>
+    <form class="cm-form" id="cm-form"><label class="oculto" for="cm-txt">Mensaje</label><textarea id="cm-txt" rows="2" maxlength="600" placeholder="Escribe a quien reporta…"></textarea>
+      <button class="btn primario" type="submit">Enviar</button></form>
+    <p class="tenue chica">Respuestas rápidas: <button type="button" class="enlace" data-r="Recibimos tu reporte; una unidad va en camino.">Unidad en camino</button> ·
+      <button type="button" class="enlace" data-r="¿Puedes darnos una referencia para ubicar el lugar?">Pedir referencia</button> ·
+      <button type="button" class="enlace" data-r="Por tu seguridad, aléjate del lugar y espera a la unidad.">Alejarse</button></p>`;
+  const cargar = async () => {
+    try {
+      const ms = await rpcPanel<MsjChat[]>('chat_cabina', { p_reporte: id });
+      const l = document.getElementById('cm-lista'); if (!l) { clearInterval(chatTimer); chatTimer = undefined; return; }
+      const ult = ms.length ? ms[ms.length - 1].id : 0;
+      if (ult !== ultimo) { ultimo = ult; l.innerHTML = lista(ms); l.scrollTop = l.scrollHeight; }
+    } catch { /* sin conexión: se reintenta */ }
+  };
+  const form = document.getElementById('cm-form') as HTMLFormElement, txt = document.getElementById('cm-txt') as HTMLTextAreaElement;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); const t = txt.value.trim(); if (!t) return;
+    try { await rpcPanel('chat_cabina_enviar', { p_reporte: id, p_texto: t }); txt.value = ''; ultimo = -1; await cargar(); }
+    catch { aviso('No se envió el mensaje.', true); }
+  });
+  txt.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+  caja.querySelectorAll<HTMLButtonElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { txt.value = b.dataset.r!; txt.focus(); }));
+  await cargar(); chatTimer = window.setInterval(cargar, 6000);
+}
+async function pintarEncuesta(id: string) {
+  const e = await rpcPanel<{ calificacion: number; comentario: string | null } | null>('encuesta_de', { p_reporte: id }).catch(() => null);
+  const caja = document.getElementById('encuesta-det'); if (!caja || !e) return;
+  caja.innerHTML = `<p class="encuesta-det"><b>Calificación de quien reportó:</b> ${'★'.repeat(e.calificacion)}${'☆'.repeat(5 - e.calificacion)} (${e.calificacion} de 5)${e.comentario ? `<br>«${esc(e.comentario)}»` : ''}</p>`;
 }
 
 // ================================================================ PARTE DE SERVICIO

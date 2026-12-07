@@ -463,4 +463,40 @@ do $$ declare t text; r jsonb; q jsonb; gid bigint; c jsonb; pid int; pk bigint;
   perform pg_temp.ok(has_function_privilege('anon', 'sitio_unidades()', 'execute'), 'unidades públicas sin sesión');
 end $$;
 
+-- 20. Chat del reporte (asistente → cabina) y encuesta
+do $$ declare rid uuid; m jsonb; begin
+  rid := (registrar_reporte('66666666-6666-4666-8666-666666666666', 'gas', 21.01, -101.25, null, '{}', null, null, null, null, true, '{}')->>'id')::uuid;
+  insert into eventos (reporte_id, estado) values (rid, 'cerrado');
+  update eventos set creado_en = now() - interval '5 minutes' where reporte_id = rid;
+  perform pg_temp.como('22222222-2222-4222-8222-222222222222');
+  begin perform chat_ciudadano(rid); raise exception 'FALLÓ: otro ciudadano abrió el chat';
+  exception when others then perform pg_temp.ok(sqlerrm = 'sin_permiso', 'chat ajeno bloqueado'); end;
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  m := chat_ciudadano(rid);
+  perform pg_temp.ok(jsonb_array_length(m) = 1 and m->0->>'de' = 'asistente' and jsonb_array_length(m->0->'opciones') = 3, 'el asistente saluda con opciones');
+  m := chat_ciudadano_enviar(rid, 'Sí');
+  perform pg_temp.ok(m::text ~ '911' and (m->-1->>'de') = 'asistente', 'si hay personas en peligro, indica llamar al 911');
+  update chat_mensajes set creado_en = creado_en - interval '5 seconds' where reporte_id = rid;
+  m := chat_ciudadano_enviar(rid, 'Empeoró');
+  perform pg_temp.ok((select chat_humano is not null from reportes where id = rid), 'tras dos respuestas pasa a cabina');
+  begin perform chat_ciudadano_enviar(rid, 'otra'); raise exception 'FALLÓ: sin espera';
+  exception when others then perform pg_temp.ok(sqlerrm = 'espera', 'límite de un mensaje cada 2 s'); end;
+  perform pg_temp.como('44444444-4444-4444-8444-444444444444');
+  perform pg_temp.ok((select (x->>'sin_leer')::int from jsonb_array_elements(chat_pendientes()) x where x->>'reporte' = rid::text) = 2, 'cabina ve 2 sin leer');
+  m := chat_cabina_enviar(rid, 'Va en camino la unidad M-01');
+  perform pg_temp.ok(jsonb_array_length(chat_pendientes()) = 0, 'al abrir, quedan leídos');
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  m := chat_ciudadano(rid);
+  perform pg_temp.ok(m->-1->>'de' = 'cabina' and m->-1->>'nombre' is not null, 'el ciudadano ve la respuesta de cabina');
+  perform pg_temp.ok(not has_function_privilege('anon', 'chat_cabina_enviar(uuid,text)', 'execute'), 'anónimo no responde como cabina');
+  -- encuesta: sólo reporte cerrado, una vez
+  perform encuesta_responder(rid, 5, 'Muy rápidos');
+  perform encuesta_responder(rid, 1, 'otra vez');
+  perform pg_temp.ok((select calificacion from encuestas where reporte_id = rid) = 5, 'la encuesta se responde una sola vez');
+  perform pg_temp.ok(mis_encuestas() ? rid::text, 'mis encuestas');
+  perform pg_temp.como('44444444-4444-4444-8444-444444444444');
+  perform pg_temp.ok((encuestas_resumen(current_date - 1, current_date)->>'respuestas')::int = 1, 'resumen de encuestas');
+  perform pg_temp.ok((select count(*) from noticias where foto like '/noticias/%') >= 4, 'noticias recientes cargadas');
+end $$;
+
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'
