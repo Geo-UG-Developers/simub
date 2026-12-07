@@ -1,7 +1,7 @@
 {
-  "id": "/",
-  "name": "SIMUB · Reporte de emergencias",
-  "short_name": "SIMUB",
+  "id": "/piloto/",
+  "name": "[PILOTO] SIMUB · Reporte de emergencias",
+  "short_name": "SIMUB piloto",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#6E1C22",
