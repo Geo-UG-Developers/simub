@@ -4,6 +4,7 @@ import './estilos.css';
 import 'leaflet/dist/leaflet.css';
 import './mejoras-ui.css';
 import './rediseno-app.css';
+import { botonesRedes } from './redes';
 import './accesibilidad';
 import L from 'leaflet';
 import { I } from './iconos';
@@ -63,7 +64,7 @@ function aviso(txt: string) {
 }
 const telEstacion = () => info?.config.estacion?.telefono?.replace(/\D/g, '') ?? '';
 
-// Página institucional: sustituye a los enlaces de redes sociales.
+// Página institucional (siempre aparece entre los íconos de redes).
 const SITIO = 'https://simubgto.com.mx';
 const SIN_CONEXION = '<div class="vacio"><b>No hay conexión con la estación</b><p>Revisa tu internet y vuelve a abrir esta pantalla. Si es una emergencia, llama al 911.</p></div>';
 
@@ -527,11 +528,9 @@ function apoya() {
       <section class="tarjeta"><h2 class="sec">Quiénes somos</h2><p>${esc(e?.quienes_somos ?? '')}</p>
         <p class="tenue">${esc(e?.nombre ?? '')} · ${pendiente(e?.direccion?.startsWith('[') ? '' : e?.direccion, '')}</p>
         <p class="enlaces-est">${telEstacion() ? `<a href="tel:${telEstacion()}">${I.tel(16)} ${esc(e?.telefono_texto ?? e?.telefono)}</a>` : ''}
-          ${e?.whatsapp ? `<a href="https://wa.me/52${esc(e.whatsapp.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp ${esc(e.whatsapp_texto ?? e.whatsapp)}</a>` : ''}
           ${e?.correo ? `<a href="mailto:${esc(e.correo)}">${esc(e.correo)}</a>` : ''}
           </p>
-        <a class="boton-sitio" href="${SITIO}" target="_blank" rel="noopener"><img src="${BASE}escudo-192.png" alt="" width="44" height="44">
-          <span><b>Conoce a SIMUB</b><small>simubgto.com.mx</small></span>${I.flecha(18)}</a></section>
+        ${botonesRedes(e, SITIO)}</section>
       <p class="legal centro"><a href="#/privacidad">Aviso de privacidad</a> · <a href="#/terminos">Términos de uso</a></p>
       <p class="credito oscuro"><img src="${BASE}geoug.png" alt=""><span>App desarrollada sin costo por <b>GEO UG Developers</b> · Universidad de Guanajuato</span></p>`;
     let monto = '';

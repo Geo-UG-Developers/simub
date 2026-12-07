@@ -308,8 +308,10 @@ const PINTORES: Record<string, Pintor> = {
   async estacion(c, cont) {
     const cfg = await tabla<{ clave: string; valor: Record<string, unknown> }>('config_publica', 'clave');
     const v = Object.fromEntries(cfg.map((x) => [x.clave, x.valor])) as Record<string, Record<string, unknown>>;
+    // k admite un subcampo con punto: «redes.facebook» → v.estacion.redes.facebook
+    const leer = (grupo: string, k: string) => k.split('.').reduce<unknown>((o, x) => (o as Record<string, unknown> | undefined)?.[x], v[grupo]);
     const campo = (grupo: string, k: string, etq: string, tipo = 'text', ayuda = '') => {
-      const val = v[grupo]?.[k];
+      const val = leer(grupo, k) as unknown;
       return tipo === 'textarea' ? `<label>${etq}${ayuda ? ` <small>${ayuda}</small>` : ''}<textarea data-g="${grupo}" data-k="${k}" rows="3">${esc(val ?? '')}</textarea></label>`
         : tipo === 'checkbox' ? `<label class="fila-check"><span>${etq}</span><input type="checkbox" data-g="${grupo}" data-k="${k}" ${val ? 'checked' : ''}></label>`
         : `<label>${etq}${ayuda ? ` <small>${ayuda}</small>` : ''}<input data-g="${grupo}" data-k="${k}" value="${esc(Array.isArray(val) ? val.join(', ') : val ?? '')}"></label>`;
@@ -322,15 +324,27 @@ const PINTORES: Record<string, Pintor> = {
       ${campo('donativos', 'enlace_pago', 'Enlace de pago en línea', 'text', 'Mercado Pago, PayPal…')}${campo('donativos', 'montos', 'Montos sugeridos', 'text', 'separados por coma')}
       ${campo('donativos', 'contacto_recibo', 'Dónde pedir recibo')}${campo('donativos', 'recibo_deducible', 'Emitimos recibo deducible', 'checkbox')}</div>
       ${campo('donativos', 'voluntariado', 'Voluntariado: requisitos', 'textarea')}
+      <h3>Redes sociales</h3><p class="tenue chica">Se muestran con su logotipo en la app y en la página, junto con WhatsApp y el teléfono de la estación. Pega la dirección completa (https://…).</p>
+      <div class="rejilla-2">${campo('estacion', 'redes.web', 'Página web', 'text', 'https://simubgto.com.mx')}${campo('estacion', 'redes.facebook', 'Facebook')}
+      ${campo('estacion', 'redes.instagram', 'Instagram')}${campo('estacion', 'redes.tiktok', 'TikTok')}
+      ${campo('estacion', 'whatsapp', 'WhatsApp de la estación', 'text', '10 dígitos')}</div>
+      <h3>Página web (simubgto.com.mx)</h3><div class="rejilla-2">${campo('sitio', 'fundacion', 'Año de fundación')}${campo('sitio', 'coordenadas', 'Ubicación de la estación', 'text', 'Latitud, longitud (de Google Maps: clic derecho sobre la estación)')}</div>
+      ${campo('sitio', 'historia', 'Historia de la corporación', 'textarea', 'Unos párrafos; se ve en «Quiénes somos»')}
+      ${campo('sitio', 'mesa_directiva', 'Mesa directiva', 'textarea', 'Una línea por persona: «Cargo: Nombre»')}
       <h3>Revisiones de seguridad</h3><div class="rejilla-2">${campo('revisiones', 'dias', 'Días de visita')}${campo('revisiones', 'horario', 'Horario')}${campo('revisiones', 'costo', 'Costo')}</div>
       <div class="pie-parte"><button class="btn primario" type="submit">Guardar datos</button></div></form>`;
     cont.querySelector('#f-cfg')!.addEventListener('submit', async (e) => {
       e.preventDefault(); const nuevos: Record<string, Record<string, unknown>> = JSON.parse(JSON.stringify(v));
-      cont.querySelectorAll<HTMLInputElement>('[data-g]').forEach((el) => {
+      try { cont.querySelectorAll<HTMLInputElement>('[data-g]').forEach((el) => {
         const g = el.dataset.g!, k = el.dataset.k!; nuevos[g] ??= {};
-        nuevos[g][k] = el.type === 'checkbox' ? el.checked : k === 'montos' ? el.value.split(',').map((x) => Number(x.trim())).filter((n) => n > 0) : el.value.trim();
-      });
-      try { for (const [g, val] of Object.entries(nuevos)) await guardarConfig(g, val); c.aviso('Datos guardados. Ya se ven en la app.'); } catch { c.aviso('No se guardó. Revisa el internet e inténtalo otra vez.', true); }
+        const valor = el.type === 'checkbox' ? el.checked : k === 'montos' ? el.value.split(',').map((x) => Number(x.trim())).filter((n) => n > 0) : el.value.trim();
+        if (k.includes('.')) {   // redes.facebook → { redes: { facebook } }; sólo direcciones https
+          const [a, b] = k.split('.'); const sub = (nuevos[g][a] ??= {}) as Record<string, unknown>;
+          if (typeof valor === 'string' && valor && !/^https:\/\//.test(valor)) { c.aviso(`La dirección de ${b} debe empezar con https://`, true); throw new Error('url'); }
+          if (valor) sub[b] = valor; else delete sub[b];
+        } else nuevos[g][k] = valor;
+      }); } catch { return; }   // una dirección inválida: ya se avisó y no se guarda nada
+      try { for (const [g, val] of Object.entries(nuevos)) await guardarConfig(g, val); c.aviso('Datos guardados. Ya se ven en la app y en la página.'); } catch { c.aviso('No se guardó. Revisa el internet e inténtalo otra vez.', true); }
     });
   },
 
