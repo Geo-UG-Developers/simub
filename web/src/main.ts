@@ -4,6 +4,7 @@ import './estilos.css';
 import 'leaflet/dist/leaflet.css';
 import './mejoras-ui.css';
 import './rediseno-app.css';
+import './app-v3.css';
 import { botonesRedes } from './redes';
 import './accesibilidad';
 import L from 'leaflet';
@@ -108,12 +109,14 @@ const vioBienvenida = () => { try { return sessionStorage.getItem(CLAVE_BV) === 
 function bienvenida() {
   app.innerHTML = `
   <main class="bienvenida">
+    <img class="bv-foto" src="${BASE}fotos/portada-800.jpg" alt="" aria-hidden="true">
     <div class="bv-centro">
       <img src="${BASE}escudo.png" alt="Escudo de Bomberos SIMUB Voluntarios, A.C." class="bv-escudo">
-      <h1>SIMUB</h1><p>Reporte de emergencias en Guanajuato capital</p>
+      <h1>Bomberos SIMUB Voluntarios</h1><p>Reporte de emergencias en Guanajuato capital</p>
     </div>
     <div class="bv-pie">
-      <button class="boton dorado" id="comenzar" type="button">Reportar una emergencia</button>
+      <button class="boton rojo" id="comenzar" type="button">Reportar una emergencia</button>
+      <a class="boton contorno" href="tel:911">Llamar al 911</a>
       <div class="credito"><img src="${BASE}geoug-clara.png" alt=""><span>Desarrollado por <b>GEO UG Developers</b></span></div>
       <p class="legal-claro">Al continuar aceptas los <a href="#/terminos">términos de uso</a> y el <a href="#/privacidad">aviso de privacidad</a>.</p>
     </div>
@@ -130,12 +133,17 @@ function inicio() {
   app.innerHTML = `
   <div class="con-nav">
   <header class="cab-inicio">
+    <img class="cab-foto" src="${BASE}fotos/portada-800.jpg" alt="" aria-hidden="true">
     <div class="fila-marca">
       <img src="${BASE}escudo-192.png" alt="" class="escudo-chico">
-      <div><b>SIMUB</b><span>Bomberos Voluntarios de Guanajuato</span></div>
+      <div><b>SIMUB</b><span>Bomberos Voluntarios, A.C.</span></div>
       <a class="redondo borde" href="#/mis" aria-label="Mis reportes">${I.campana(22)}</a>
     </div>
-    <a class="banner-911" href="tel:911"><span class="ic">${I.tel(22)}</span><span><b>¿Hay vidas en riesgo? Llama al 911</b><small>La app no sustituye una llamada de emergencia</small></span></a>
+    <p class="cab-aviso">¿Hay vidas en riesgo? Llama primero al 911. La app no sustituye una llamada de emergencia.</p>
+    <div class="llamadas">
+      <a class="boton rojo" href="tel:911">${I.tel(20)} Llamar al 911</a>
+      <a class="boton contorno" id="tel-est" href="tel:4737346959">Llamar a la estación</a>
+    </div>
   </header>
   <main class="pantalla">
     <h2 class="titulo">¿Qué quieres reportar?</h2>
@@ -146,6 +154,7 @@ function inicio() {
     <a class="tarjeta-revision" href="#/revision"><span class="ic">${I.revision(22)}</span>
       <span><b>Solicitar revisión de seguridad</b><small>Agenda una visita a tu domicilio o negocio</small></span>${I.flecha(20)}</a>
   </main></div>${nav('inicio')}`;
+  infoPublica().then((x) => { info = x; const t = telEstacion(); const a = document.getElementById('tel-est') as HTMLAnchorElement | null; if (a && t.length === 10) a.href = `tel:${t}`; }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- formulario (uno para todos los tipos)
@@ -500,7 +509,7 @@ function apoya() {
     const d = i.config.donativos, e = i.config.estacion;
     const clabe = d?.clabe?.replace(/\s/g, '') ?? '';
     $('contenido').innerHTML = `
-      <section class="hero-apoya"><img src="${BASE}escudo-192.png" alt=""><div><b>Somos voluntarios</b><p>Tu donativo mantiene las unidades, el equipo y la capacitación de quienes te atienden.</p></div></section>
+      <section class="hero-apoya"><img src="${BASE}fotos/corporacion-800.jpg" alt="La corporación de SIMUB frente a sus unidades"><div><b>Apoya a la corporación</b><p>Los donativos se destinan al mantenimiento de las unidades, el equipo y la capacitación del personal.</p></div></section>
       <section class="tarjeta"><h2 class="sec">Donar</h2><p class="tenue">1. Elige cuánto quieres donar.</p>
         <div class="montos">${(d?.montos ?? [100, 200, 500]).map((m) => `<button type="button" class="monto" data-monto="${m}">$${m}</button>`).join('')}
           <button type="button" class="monto" data-monto="otro">Otro</button></div>

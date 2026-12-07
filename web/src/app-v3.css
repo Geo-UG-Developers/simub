@@ -1,0 +1,93 @@
+/* =====================================================================================
+   SIMUB · App ciudadana · v3 (mismo criterio que simubgto.com.mx)
+   - Una sola familia: Archivo (peso y ancho variables), incluida en la app.
+   - Fondo agrupado gris claro y superficies blancas con línea fina, sin sombras.
+   - Guinda para la marca y los títulos; rojo sólo para emergencia (911 y enviar).
+   - Foto real de SIMUB con tinte guinda en la bienvenida y en el inicio.
+   - Radio único de 8 px en superficies y 6 px en controles; íconos en color de su familia, sin cuadro.
+   ===================================================================================== */
+@font-face {
+  font-family: 'Archivo'; font-style: normal; font-display: swap;
+  font-weight: 100 900; font-stretch: 62% 125%;
+  src: url(/fuentes/archivo.woff2) format('woff2-variations'), url(/fuentes/archivo.woff2) format('woff2');
+}
+html:root {
+  --fondo: #F4F3F1; --tinta: #151515; --tenue: #5C5C5C; --borde: #DEDEDE; --linea: #E8E8E8;
+  --guinda: #6E1C22; --guinda-osc: #521419; --rojo: #C8102E; --r-s: 8px; --r-c: 6px;
+  font-family: 'Archivo', system-ui, -apple-system, sans-serif;
+}
+html body, html body button, html body input, html body textarea, html body select { font-family: 'Archivo', system-ui, -apple-system, sans-serif; }
+html body { -webkit-font-smoothing: antialiased; }
+html body h1, html body h2, html body h3, html body .titulo, html body .sec, html body .fila-marca b, html body .fecha-grande,
+html body .noticia-dest b, html body .hero-apoya b, html body .fila-rep .folio, html body .dialogo h2 {
+  font-family: 'Archivo', system-ui, sans-serif; font-stretch: 104%; letter-spacing: -.015em; }
+html body .titulo { font-size: 24px; font-weight: 700; color: var(--guinda); margin: 6px 0 0; }
+html body .sec { font-size: 18px; font-weight: 700; color: var(--guinda); }
+#app { background: var(--fondo); }
+
+/* ---------- Botones ------------------------------------------------------------------ */
+html body .boton { border-radius: var(--r-c); min-height: 54px; font-weight: 650; font-size: 17px; letter-spacing: 0; }
+html body .boton.rojo { background: var(--rojo); color: #fff; }
+html body .boton.rojo:hover { background: #A50D26; }
+html body .boton.contorno { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.85); }
+html body .boton.claro { border-radius: var(--r-c); }
+
+/* ---------- Bienvenida: foto con tinte guinda ----------------------------------------- */
+html body .bienvenida { position: relative; isolation: isolate; overflow: hidden; background: #2A0B0E; justify-content: flex-end; gap: 40px; text-align: left; align-items: stretch; }
+.bv-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 46% 50%; z-index: -2; }
+html body .bienvenida::before { content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(to bottom, rgba(46,10,14,.72) 0%, rgba(46,10,14,.35) 35%, rgba(30,7,10,.9) 78%); }
+html body .bv-centro { align-items: flex-start; gap: 10px; }
+html body .bv-escudo { width: 96px; height: 96px; margin-bottom: 14px; filter: none; }
+html body .bv-centro h1 { font-size: 38px; line-height: 1; color: #fff; letter-spacing: -.03em; font-weight: 760; max-width: 11ch; }
+html body .bv-centro p { color: rgba(255,255,255,.9); font-size: 17px; }
+html body .bv-pie { max-width: none; align-items: stretch; gap: 10px; }
+html body .bv-pie .credito, html body .bv-pie .legal-claro { justify-content: flex-start; text-align: left; }
+html body .bv-pie .credito { margin-top: 8px; }
+
+/* ---------- Inicio: encabezado con foto ---------------------------------------------- */
+html body .cab-inicio { position: relative; isolation: isolate; overflow: hidden; background: #2A0B0E; border-radius: 0; padding: calc(16px + env(safe-area-inset-top)) 16px 18px; gap: 14px; }
+.cab-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; z-index: -2; }
+html body .cab-inicio::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, rgba(46,10,14,.8), rgba(46,10,14,.62) 45%, rgba(30,7,10,.9)); }
+html body .fila-marca b { color: #fff; font-size: 22px; font-weight: 800; font-stretch: 120%; letter-spacing: .01em; }
+html body .fila-marca span { color: rgba(255,255,255,.85); font-size: 13px; }
+.cab-aviso { margin: 22px 0 0; color: #fff; font-size: 16px; line-height: 1.4; font-weight: 500; max-width: 30em; }
+.llamadas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.llamadas .boton { min-height: 50px; font-size: 15px; padding: 0 10px; white-space: nowrap; gap: 8px; }
+
+/* ---------- ¿Qué quieres reportar? -------------------------------------------------- */
+html body .rejilla { gap: 8px; }
+html body .tarjeta-tipo { border-radius: var(--r-s); border: 1px solid var(--borde); background: #fff; min-height: 108px; padding: 14px; box-shadow: none; }
+html body .tarjeta-tipo .ic { width: auto; height: auto; background: none; color: var(--c, var(--guinda)); border-radius: 0; justify-content: flex-start; }
+html body .tarjeta-tipo .ic svg { width: 30px; height: 30px; }
+html body .tarjeta-tipo b { font-size: 17px; font-weight: 600; font-family: 'Archivo', sans-serif; }
+html body .tarjeta-tipo:active { background: #F7F7F7; border-color: var(--c, var(--guinda)); }
+html body .tarjeta-revision { border-radius: var(--r-s); border: 1px solid var(--borde); background: #fff; }
+html body .tarjeta-revision .ic { background: none; color: var(--guinda); width: auto; height: auto; }
+
+/* ---------- Superficies --------------------------------------------------------------- */
+html body .tarjeta, html body .noticia-dest, html body .articulo, html body .fila-noticia, html body .tarjeta-vol, html body .dialogo { border-radius: var(--r-s); }
+html body .tarjeta, html body .noticia-dest, html body .articulo, html body .fila-noticia { border: 1px solid var(--borde); box-shadow: none; }
+html body .fila-rep { border-radius: var(--r-c); border-top: 1px solid var(--borde); border-right: 1px solid var(--borde); border-bottom: 1px solid var(--borde); }
+html body .campo input, html body .campo textarea, html body .dialogo textarea { border-radius: var(--r-c); border-color: #CFCFCF; }
+html body .campo input:focus, html body .campo textarea:focus { border-color: var(--guinda); outline: 2px solid rgba(110,28,34,.18); outline-offset: 0; }
+html body .chip-op { border-radius: var(--r-c); }
+html body .chip-op.on, html body label.chip-op:has(input:checked) { background: #fff; }
+html body .tarjeta-vol { background: var(--guinda); }
+
+/* Apoya: foto de la corporación */
+html body .hero-apoya { position: relative; display: block; padding: 0; overflow: hidden; border-radius: var(--r-s); background: #2A0B0E; color: #fff; }
+html body .hero-apoya img { width: 100%; height: 200px; object-fit: cover; object-position: 50% 70%; display: block; }
+html body .hero-apoya::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(30,7,10,0) 20%, rgba(30,7,10,.9) 100%); }
+html body .hero-apoya > div { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; z-index: 1; }
+html body .hero-apoya b { color: #fff; font-size: 24px; font-weight: 750; }
+html body .hero-apoya p { color: rgba(255,255,255,.92); }
+
+/* Navegación inferior */
+html body .nav { border-top: 1px solid var(--borde); background: rgba(255,255,255,.97); backdrop-filter: blur(10px); }
+html body .nav a { font-weight: 550; font-size: 12px; }
+html body .nav a.on { color: var(--guinda); box-shadow: inset 0 2px 0 var(--guinda); font-weight: 700; }
+
+/* Encabezados de las demás pantallas: mismo tono, más sobrio */
+html body .cab-color h1 { font-size: 22px; font-weight: 700; }
+html body .sub-cab { color: rgba(255,255,255,.85); }
