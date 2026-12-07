@@ -119,3 +119,53 @@ html body .necesidades li:first-child { border-top: 1px solid var(--linea); }
 html body .monto { border: 1.5px solid var(--borde); color: var(--tinta); }
 html body .monto.on { background: var(--guinda); border-color: var(--guinda); color: #fff; }
 html body .aviso-seg, html body .aviso-info, html body .consejo { border-radius: var(--r-c); }
+
+/* ---------- Ajustes ------------------------------------------------------------------------ */
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.chica { font-size: 13px; }
+.opciones { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.opcion { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--linea); cursor: pointer; }
+.opcion:first-of-type { border-top: 0; }
+.opcion input { width: 22px; height: 22px; accent-color: var(--guinda); flex: none; margin: 0; }
+.opcion span { display: flex; flex-direction: column; gap: 2px; }
+.opcion small { color: var(--tenue); font-size: 14px; }
+.pasos { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+.pasos svg { vertical-align: -3px; }
+html body .fila-marca .redondo + .redondo { margin-left: -4px; }
+
+/* ---------- Tema oscuro -------------------------------------------------------------------- */
+html[data-tema="oscuro"] { color-scheme: dark;
+  --fondo: #121212; --tinta: #ECECEC; --tenue: #A8A8A8; --borde: #2E2E2E; --linea: #262626; --sup: #1C1C1C; --guinda-t: #E6A2A8; }
+html[data-tema="oscuro"] body, html[data-tema="oscuro"] #app { background: var(--fondo); color: var(--tinta); }
+html[data-tema="oscuro"] body a { color: var(--guinda-t); }
+html[data-tema="oscuro"] body .titulo, html[data-tema="oscuro"] body .sec, html[data-tema="oscuro"] body .cab-color h1 { color: var(--guinda-t); }
+html[data-tema="oscuro"] body :is(.tarjeta, .tarjeta-tipo, .tarjeta-revision, .lista-tipos, .nav, .pie-fijo, .dialogo, .fila-rep, .noticia-dest, .fila-noticia, .articulo, .cab-color, .monto, .copiar, .chip-op, .foto.agregar) {
+  background: var(--sup) !important; color: var(--tinta); border-color: var(--borde); }
+html[data-tema="oscuro"] body .nav { background: rgba(28,28,28,.97) !important; }
+html[data-tema="oscuro"] body .nav a { color: var(--tenue); }
+html[data-tema="oscuro"] body .nav a.on { color: var(--guinda-t); box-shadow: inset 0 2px 0 var(--guinda-t); }
+html[data-tema="oscuro"] body .lista-tipos a, html[data-tema="oscuro"] body .tarjeta-revision, html[data-tema="oscuro"] body .tarjeta-tipo { color: var(--tinta); }
+html[data-tema="oscuro"] body .lista-tipos a:active { background: #242424; }
+html[data-tema="oscuro"] body .cab-color .redondo.claro { color: var(--tinta); }
+html[data-tema="oscuro"] body :is(.campo input, .campo textarea, .dialogo textarea, select) { background: #161616; color: var(--tinta); border-color: #3A3A3A; }
+html[data-tema="oscuro"] body .campo input::placeholder, html[data-tema="oscuro"] body .campo textarea::placeholder { color: #7A7A7A; }
+html[data-tema="oscuro"] body :is(.aviso-seg, .aviso-info, .consejo) { background: #2A2416; color: #EADFC4; border-left-color: #C9A866; }
+html[data-tema="oscuro"] body .consejo b { color: #F3EBD6; }
+html[data-tema="oscuro"] body .estado-grande { background: #242424; color: var(--tinta); }
+html[data-tema="oscuro"] body .pendiente { background: #3A2F10; color: #F0D78C; }
+html[data-tema="oscuro"] body .ic.verde { background: #17301F; color: #7FD39A; }
+html[data-tema="oscuro"] body .mapa-caja { background: #1E1E1E; }
+html[data-tema="oscuro"] body .mapa-caja .etiqueta, html[data-tema="oscuro"] body .mapa-caja .gps { background: #1C1C1C; color: var(--tinta); border-color: var(--borde); }
+html[data-tema="oscuro"] body .boton.claro { background: var(--sup); color: var(--tinta); border-color: var(--borde); }
+html[data-tema="oscuro"] body .boton:not(.claro):not(.rojo):not(.contorno) { background: #8A2A33; }
+html[data-tema="oscuro"] body .monto.on { background: #8A2A33 !important; border-color: #8A2A33; color: #fff; }
+html[data-tema="oscuro"] body .linea li::before { background: #333; }
+html[data-tema="oscuro"] body .linea i { background: #1C1C1C; border-color: #555; }
+html[data-tema="oscuro"] body .toast { background: #ECECEC; color: #151515; }
+html[data-tema="oscuro"] body .credito.oscuro b { color: #8FC7AA; }
+html[data-tema="oscuro"] body .lista-tipos a > svg:last-child { color: #6A6A6A; }
+html[data-tema="oscuro"] body .lt-ic { filter: brightness(1.6) saturate(.9); }
+html[data-tema="oscuro"] body .tarjeta-tipo .ic, html[data-tema="oscuro"] body .tarjeta-revision .ic { filter: brightness(1.6); }
+html[data-tema="oscuro"] body .p-verde { color: #7FD39A; } html[data-tema="oscuro"] body .p-ambar, html[data-tema="oscuro"] body .p-dorado { color: #F2B65A; }
+html[data-tema="oscuro"] body .p-rojo { color: #FF8A8A; } html[data-tema="oscuro"] body .p-gris { color: var(--tenue); }
+html[data-tema="oscuro"] body .leaflet-container { background: #1E1E1E; }
