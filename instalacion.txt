@@ -4,18 +4,23 @@ Using access token from env var...
 Supabase CLI 2.122.0
 Using profile: supabase (supabase.co)
 Using access token from env var...
-2026/12/07 10:51:56 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj
-2026/12/07 10:51:56 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/api-keys
-2026/12/07 10:51:57 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/config/storage
-2026/12/07 10:51:57 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/config/database/pooler
-2026/12/07 10:51:57 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/rest/v1/
-2026/12/07 10:51:58 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/auth/v1/health
-2026/12/07 10:51:58 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/storage/v1/version
+2026/12/07 15:43:23 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj
+2026/12/07 15:43:23 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/api-keys
+2026/12/07 15:43:24 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/config/storage
+2026/12/07 15:43:24 HTTP GET: https://api.supabase.com/v1/projects/mgvlvqhnnfhaytjkrtqj/config/database/pooler
+2026/12/07 15:43:24 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/rest/v1/
+2026/12/07 15:43:25 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/auth/v1/health
+2026/12/07 15:43:25 HTTP GET: https://mgvlvqhnnfhaytjkrtqj.supabase.co/storage/v1/version
 Finished supabase link.
 A new version of Supabase CLI is available: v3.5.0 (currently installed v2.122.0)
 We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
 Connecting to remote database...
-Remote database is up to date.
+Do you want to push these migrations to the remote database?
+ • 20261207000100_asistencia.sql
+ [Y/n] y
+Applying migration 20261207000100_asistencia.sql...
+Seed files are up to date.
+Finished supabase db push.
 A new version of Supabase CLI is available: v3.5.0 (currently installed v2.122.0)
 We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
 Uploading asset (salud): supabase/functions/salud/index.ts
@@ -34,7 +39,7 @@ Uploading asset (telegram): supabase/functions/_shared/mensajes.ts
 Uploading asset (telegram): supabase/functions/_shared/servicios.ts
 Uploading asset (telegram): supabase/functions/_shared/alerta.ts
 Uploading asset (telegram): supabase/functions/_shared/servicio_tg.ts
-Deployed Functions on project mgvlvqhnnfhaytjkrtqj: acceso, avisos, panel, reportar, salud, tareas, telegram
+Deployed Functions on project mgvlvqhnnfhaytjkrtqj: acceso, alta, avisos, huella, panel, reportar, salud, tareas, telegram
 You can inspect your deployment in the Dashboard: https://supabase.com/dashboard/project/mgvlvqhnnfhaytjkrtqj/functions
 A new version of Supabase CLI is available: v3.5.0 (currently installed v2.122.0)
 We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
