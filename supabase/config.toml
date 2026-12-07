@@ -28,3 +28,9 @@ verify_jwt = false
 
 [functions.acceso]
 verify_jwt = false
+
+[functions.huella]
+verify_jwt = false
+
+[functions.alta]
+verify_jwt = false

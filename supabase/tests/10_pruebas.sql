@@ -349,4 +349,116 @@ do $$ declare n int; begin
   perform pg_temp.ok(exists (select 1 from jsonb_array_elements(auditoria_por_avisar()) x where x->>'accion' = 'limite_excedido'), 'aviso de límite excedido');
 end $$;
 
+-- 19. Asistencia: cabina, QR, cierre automático, correcciones, huellas y alta con código
+do $$ declare t text; r jsonb; q jsonb; gid bigint; c jsonb; pid int; pk bigint; begin
+  -- el Admin. registra la computadora de cabina; el token sólo se entrega una vez
+  update miembros_panel set superusuario = false where user_id = '66666666-6666-4666-8666-666666666666';
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  t := cabina_registrar('Cabina principal')->>'token';
+  perform pg_temp.ok(length(t) = 64 and not exists (select 1 from equipos_cabina where token_hash = t), 'token sólo en el equipo (se guarda su hash)');
+  -- un cabinero no puede registrar equipos
+  perform pg_temp.como('44444444-4444-4444-8444-444444444444');
+  begin perform cabina_registrar('Mi casa'); perform pg_temp.ok(false, 'cabinero registró equipo');
+  exception when insufficient_privilege then null; end;
+  -- entrada desde un equipo NO registrado: rechazada
+  begin perform asistencia_cabina('token-falso-de-otra-computadora-123', 'entrada'); perform pg_temp.ok(false, 'entrada desde equipo no registrado');
+  exception when insufficient_privilege then perform pg_temp.ok(sqlerrm = 'equipo_no_registrado', 'equipo no registrado: ' || sqlerrm); end;
+  -- entrada en cabina, segunda entrada no duplica
+  r := asistencia_cabina(t, 'entrada');
+  perform pg_temp.ok(r->>'estado' = 'entrada', 'entrada en cabina');
+  perform pg_temp.ok(asistencia_cabina(t, 'entrada')->>'estado' = 'ya_en_guardia', 'una sola guardia abierta');
+  perform pg_temp.ok((asistencia_estado(t)->>'cabina')::boolean and asistencia_estado(t)->'abierta' is not null, 'estado propio');
+  perform pg_temp.ok(jsonb_array_length(asistencia_en_guardia()) = 1, 'aparece en guardia');
+  -- salida inmediata (menos de 1 minuto): se descarta
+  perform pg_temp.ok(asistencia_cabina(t, 'salida')->>'estado' = 'descartada', 'guardia de segundos se descarta');
+  -- guardia de 8 h con cambio de turno
+  perform asistencia_cabina(t, 'entrada');
+  update asistencias set entrada = now() - interval '8 hours' where user_id = '44444444-4444-4444-8444-444444444444' and salida is null;
+  r := asistencia_cabina(t, 'salida', 'cambio_turno');
+  perform pg_temp.ok(r->>'estado' = 'salida' and (r->>'minutos')::int between 479 and 481, '8 horas: ' || (r->>'minutos'));
+  perform pg_temp.ok((select origen_salida from asistencias where id = (r->>'id')::bigint) = 'cambio_turno', 'motivo cambio de turno');
+  -- la hora no la pone el cliente: no hay forma de escribir la tabla directo
+  perform pg_temp.ok(not has_table_privilege('authenticated', 'asistencias', 'insert') and not has_table_privilege('authenticated', 'asistencias', 'update'), 'tabla cerrada');
+  -- guardia olvidada: se cierra sola a las 14 h y queda por validar
+  perform asistencia_cabina(t, 'entrada');
+  update asistencias set entrada = now() - interval '20 hours' where user_id = '44444444-4444-4444-8444-444444444444' and salida is null;
+  perform pg_temp.ok(asistencia_estado(t)->'abierta' = 'null'::jsonb, 'cierre automático al consultar');
+  select id into gid from asistencias where user_id = '44444444-4444-4444-8444-444444444444' and origen_salida = 'automatico';
+  perform pg_temp.ok(gid is not null and (select por_validar and salida = entrada + interval '12 hours' from asistencias where id = gid), 'automático a 12 h y por validar');
+  -- el cabinero no ve ni corrige lo de los demás
+  begin perform asistencia_resumen(now() - interval '1 day', now()); perform pg_temp.ok(false, 'cabinero vio resumen');
+  exception when insufficient_privilege then null; end;
+  begin perform asistencia_corregir(gid, now() - interval '20 hours', now() - interval '10 hours', 'me equivoqué'); perform pg_temp.ok(false, 'cabinero corrigió');
+  exception when insufficient_privilege then null; end;
+  perform pg_temp.ok(jsonb_array_length(asistencia_mias(now() - interval '2 days', now())) = 2, 'mis guardias');
+  -- el comandante (coordinación) corrige con motivo y queda historial
+  perform pg_temp.como('55555555-5555-4555-8555-555555555555');
+  begin perform asistencia_corregir(gid, now() - interval '20 hours', now() - interval '10 hours', ''); perform pg_temp.ok(false, 'corrección sin motivo');
+  exception when others then perform pg_temp.ok(sqlerrm = 'motivo', 'motivo obligatorio'); end;
+  perform asistencia_corregir(gid, now() - interval '20 hours', now() - interval '10 hours', 'Salió a las 10, confirmado por el jefe');
+  perform pg_temp.ok((select not por_validar and origen_salida = 'manual' from asistencias where id = gid), 'corregida');
+  perform pg_temp.ok(jsonb_array_length(asistencia_historial(gid)) = 1, 'historial de la corrección');
+  c := asistencia_resumen(now() - interval '2 days', now());
+  perform pg_temp.ok((select (x->>'minutos')::int from jsonb_array_elements(c->'personas') x where x->>'nombre' = 'Guardia') between 1079 and 1081, '18 h en el resumen');
+  -- horas recortadas al periodo: de una guardia de 10 h, sólo cuentan las del periodo
+  perform pg_temp.ok(_minutos_en(now() - interval '10 hours', now(), now() - interval '4 hours', now()) between 239 and 241, 'recorte al periodo');
+  -- registro manual
+  r := asistencia_manual('44444444-4444-4444-8444-444444444444', now() - interval '30 hours', now() - interval '26 hours', 'Sin batería, lo registró el jefe');
+  perform pg_temp.ok((select origen_entrada = 'manual' from asistencias where id = (r->>'id')::bigint), 'registro manual');
+  -- QR: sólo desde cabina; vigente 60 s; firmado
+  perform pg_temp.como('44444444-4444-4444-8444-444444444444');
+  q := asistencia_qr(t);
+  perform pg_temp.ok(_qr_valido(q->>'codigo'), 'QR recién generado vale');
+  perform pg_temp.ok(not _qr_valido(split_part(q->>'codigo', '.', 1) || '.00000000000000000000'), 'QR con firma falsa no vale');
+  perform pg_temp.ok(not _qr_valido((floor(extract(epoch from now()) / 30) - 3)::bigint::text || '.' || _qr_firma(floor(extract(epoch from now()) / 30)::bigint - 3)), 'QR de hace 90 s no vale');
+  begin perform asistencia_qr('otro-equipo-cualquiera-0000000'); perform pg_temp.ok(false, 'QR desde equipo no registrado');
+  exception when insufficient_privilege then null; end;
+  r := _asistencia_qr_marcar('55555555-5555-4555-8555-555555555555', q->>'codigo', 'entrada');
+  perform pg_temp.ok(r->>'estado' = 'entrada' and (select origen_entrada from asistencias where id = (r->>'id')::bigint) = 'qr', 'entrada por QR');
+  begin perform _asistencia_qr_marcar('55555555-5555-4555-8555-555555555555', '123.abc', 'salida'); perform pg_temp.ok(false, 'QR inválido aceptado');
+  exception when others then perform pg_temp.ok(sqlerrm = 'qr_vencido', 'QR inválido: ' || sqlerrm); end;
+  perform pg_temp.ok(not has_function_privilege('authenticated', '_asistencia_qr_marcar(uuid,text,text)', 'execute'), 'marcar por QR sólo el servidor');
+  -- las cuentas de unidad no registran asistencia
+  begin perform _asistencia_marcar('77777777-7777-4777-8777-777777777777', 'entrada', 'qr'); perform pg_temp.ok(false, 'unidad registró asistencia');
+  exception when insufficient_privilege then null; end;
+  -- huellas: la propia queda pendiente; nadie aprueba la suya; el comandante sí
+  insert into passkeys (user_id, credencial, clave_publica, equipo) values ('44444444-4444-4444-8444-444444444444', 'cred-1', 'pk', 'Android') returning id into pk;
+  perform pg_temp.ok((mis_huellas()->0->>'aprobada')::boolean = false, 'huella pendiente');
+  perform pg_temp.como('55555555-5555-4555-8555-555555555555');
+  insert into passkeys (user_id, credencial, clave_publica, equipo) values ('55555555-5555-4555-8555-555555555555', 'cred-2', 'pk', 'iPhone');
+  begin perform huella_aprobar((select id from passkeys where credencial = 'cred-2'), true); perform pg_temp.ok(false, 'aprobó su propia huella');
+  exception when insufficient_privilege then null; end;
+  perform pg_temp.ok(jsonb_array_length(huellas_pendientes()) = 2, 'huellas pendientes');
+  perform huella_aprobar(pk, true);
+  perform pg_temp.ok((select aprobada from passkeys where id = pk), 'huella aprobada');
+  perform pg_temp.ok(not has_table_privilege('authenticated', 'passkeys', 'select'), 'tabla de huellas cerrada');
+  -- alta con código: sólo correo del personal + código vigente; 5 intentos
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  insert into personal (nombre, email) values ('Cabinera Nueva', 'nueva@simub.mx') returning id into pid;
+  begin perform alta_generar(pid, 'campo'); perform pg_temp.ok(false, 'código para cuenta de unidad');
+  exception when others then perform pg_temp.ok(sqlerrm = 'rol', 'rol de unidad no permitido'); end;
+  c := alta_generar(pid, 'guardia');
+  perform pg_temp.ok(c->>'codigo' ~ '^[A-Z2-9]{5}-[A-Z2-9]{5}$', 'formato de código: ' || (c->>'codigo'));
+  perform pg_temp.ok(not (_alta_validar('otro@simub.mx', c->>'codigo')->>'ok')::boolean, 'correo que no es del personal');
+  perform pg_temp.ok(not (_alta_validar('nueva@simub.mx', 'AAAAA-AAAAA')->>'ok')::boolean, 'código equivocado');
+  r := _alta_validar(' NUEVA@simub.mx ', lower(c->>'codigo'));
+  perform pg_temp.ok((r->>'ok')::boolean and r->>'rol' = 'guardia', 'alta válida (sin importar mayúsculas)');
+  insert into auth.users (id, email) values ('88888888-8888-4888-8888-888888888888', 'nueva@simub.mx');
+  perform _alta_completar('88888888-8888-4888-8888-888888888888', pid);
+  perform pg_temp.ok((select rol = 'guardia' and personal_id = pid from miembros_panel where user_id = '88888888-8888-4888-8888-888888888888'), 'cuenta ligada a la persona');
+  perform pg_temp.ok(not (_alta_validar('nueva@simub.mx', c->>'codigo')->>'ok')::boolean, 'el código se gasta');
+  begin perform alta_generar(pid, 'guardia'); perform pg_temp.ok(false, 'segundo código con cuenta');
+  exception when others then perform pg_temp.ok(sqlerrm = 'ya_tiene_cuenta', 'ya tiene cuenta'); end;
+  insert into personal (nombre, email) values ('Otra Persona', 'otra@simub.mx') returning id into pid;
+  c := alta_generar(pid, 'coordinador');
+  for i in 1..5 loop perform _alta_validar('otra@simub.mx', 'ZZZZZ-ZZZZZ'); end loop;
+  perform pg_temp.ok(not (_alta_validar('otra@simub.mx', c->>'codigo')->>'ok')::boolean, 'código bloqueado tras 5 intentos');
+  perform pg_temp.ok(not has_function_privilege('anon', '_alta_validar(text,text)', 'execute') and not has_function_privilege('authenticated', '_alta_completar(uuid,int)', 'execute'), 'alta sólo por el servidor');
+  -- cifras públicas para la página: sólo conteos, sin datos personales
+  c := sitio_estadisticas(extract(year from now())::int);
+  perform pg_temp.ok(jsonb_array_length(c->'por_mes') = 12 and (c->>'total')::int >= 0, 'estadísticas públicas: ' || c::text);
+  perform pg_temp.ok(not (c::text ~* 'lugar|telefono|reportante|nombre'), 'sin datos personales');
+  perform pg_temp.ok(has_function_privilege('anon', 'sitio_estadisticas(int)', 'execute'), 'la página las puede leer sin sesión');
+end $$;
+
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'
