@@ -7,7 +7,7 @@ export const db = createClient(
   { auth: { persistSession: false } },
 );
 
-export const PANEL_URL = 'https://geo-ug-developers.github.io/simub/panel.html';
+export const PANEL_URL = 'https://app.simubgto.com.mx/panel.html';
 const TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
 const API = `https://api.telegram.org/bot${TOKEN}`;
 
@@ -69,7 +69,7 @@ export async function rolDeChat(chatId: number): Promise<string | null> {
 }
 
 // Sólo el sitio oficial puede llamar a las funciones desde un navegador (CORS).
-export const ORIGEN = 'https://geo-ug-developers.github.io';
+export const ORIGEN = 'https://app.simubgto.com.mx';
 export const CORS = {
   'access-control-allow-origin': ORIGEN,
   'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info',

@@ -3,8 +3,8 @@
 App para **Bomberos SIMUB Voluntarios, A.C.** (Guanajuato capital), desarrollada sin costo por
 **GEO UG Developers** (Universidad de Guanajuato / GeoUG).
 
-- App ciudadana: https://geo-ug-developers.github.io/simub/
-- Panel de la estación: https://geo-ug-developers.github.io/simub/panel.html
+- App ciudadana: https://app.simubgto.com.mx/
+- Panel de la estación: https://app.simubgto.com.mx/panel.html
 - Bot de Telegram: @SimubGtoBot
 
 ## Qué hace
