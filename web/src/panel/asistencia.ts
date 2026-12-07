@@ -191,6 +191,9 @@ export function abrirEscaner(c: Ctx, alTerminar: () => void) {
   })();
 }
 
+/** ¿Es un celular o tableta? (la huella y el escáner del QR sólo tienen sentido ahí) */
+const esCelular = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 /** Registrar la huella de ESTE celular (queda pendiente de aprobación del comandante). */
 function registrarHuella(c: Ctx, alTerminar: () => void) {
   if (!browserSupportsWebAuthn()) { c.aviso('Este navegador no permite registrar la huella. Usa Chrome (Android) o Safari (iPhone) actualizados.', true); return; }
@@ -289,19 +292,23 @@ export async function vistaAsistencia(c: Ctx) {
     <div class="acciones-fila">
       ${e?.cabina ? `<button class="btn primario" id="as-cabina">${e.abierta ? 'Terminar guardia' : 'Iniciar guardia'}</button>
         <a class="btn" href="#qr" title="Pantalla con el código para el personal">Mostrar QR de la estación</a>`
-        : e?.aplica === false ? '' : `<button class="btn primario" id="as-escanear">Escanear QR para ${e?.abierta ? 'salida' : 'entrada'}</button>`}
+        : e?.aplica === false || !esCelular() ? '' : `<button class="btn primario" id="as-escanear">Escanear QR para ${e?.abierta ? 'salida' : 'entrada'}</button>`}
     </div>
-    ${e && !e.cabina && e.aplica ? `<p class="tenue chica">Fuera de la computadora de cabina, la entrada y la salida se registran con el código QR de la pantalla de la estación y la huella de tu celular.</p>` : ''}
+    ${e && !e.cabina && e.aplica ? (esCelular()
+      ? `<p class="tenue chica">Fuera de la computadora de cabina, la entrada y la salida se registran con el código QR de la pantalla de la estación y la huella de tu celular.</p>`
+      : `<div class="as-al-cel"><div id="as-qr-cel" class="as-qr-cel" aria-hidden="true"></div><div><b>Tu huella y el QR se usan desde tu celular</b>
+          <p class="tenue chica">Escanea este código con la cámara de tu celular para abrir Asistencia ahí. Desde el celular registras tu huella una sola vez y después marcas entrada y salida escaneando el QR de la pantalla de la estación.</p>
+          ${admin ? '<p class="tenue chica">Si ésta es la computadora de la estación, regístrala abajo en <b>Equipos de cabina</b>: entonces aquí aparecerán «Iniciar guardia» y «Mostrar QR de la estación».</p>' : ''}</div></div>`) : ''}
     ${tokenSinEquipo ? '<p class="alerta-txt">Esta computadora estaba registrada como cabina, pero el registro se dio de baja. <button class="btn chico" id="as-olvidar">Quitar de este equipo</button></p>' : ''}
   </section>`;
 
   // --- mi huella
   if (e?.aplica) html += `<section class="tarjeta"><div class="fila-tit"><h3>Huella de mi celular</h3>
-      <button class="btn chico" id="as-huella">Registrar la huella de este celular</button></div>
+      ${esCelular() ? '<button class="btn chico" id="as-huella">Registrar la huella de este celular</button>' : ''}</div>
     <p class="tenue chica">La huella o la cara se quedan en tu teléfono: SIMUB sólo recibe la confirmación de que eres tú. Regístrala con el jefe de guardia presente; él la aprueba en persona.</p>
     ${huellas.length ? `<ul class="as-lista">${huellas.map((h) => `<li><span><b>${esc(h.equipo ?? 'Celular')}</b> · registrada ${fh(h.creada_en)}${h.ultimo_uso ? ` · último uso ${fh(h.ultimo_uso)}` : ''}</span>
         <span>${h.aprobada ? `<em class="as-ok">Aprobada</em>` : '<em class="as-pend">Pendiente de aprobar</em>'} <button class="btn chico" data-borrar-huella="${h.id}">Borrar</button></span></li>`).join('')}</ul>`
-      : '<p class="tenue">Aún no registras ninguna huella.</p>'}</section>`;
+      : `<p class="tenue">Aún no registras ninguna huella.${esCelular() ? '' : ' Regístrala desde tu celular con el código de arriba.'}</p>`}</section>`;
 
   // --- mis guardias del mes
   html += `<section class="tarjeta"><div class="fila-tit"><h3>Mis guardias · ${esc(nombreMes(mesSel))}</h3>
@@ -355,6 +362,9 @@ export async function vistaAsistencia(c: Ctx) {
     catch (err) { c.aviso(msj(err), true); }
     recargar();
   });
+  const qrCel = document.getElementById('as-qr-cel');
+  if (qrCel) import('qrcode').then(({ toString }) => toString(`${location.origin}${location.pathname}#asistencia`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1C1F24', light: '#FFFFFF' } }))
+    .then((svg) => { qrCel.innerHTML = svg; }).catch(() => { qrCel.remove(); });
   document.getElementById('as-escanear')?.addEventListener('click', () => abrirEscaner(c, recargar));
   document.getElementById('as-huella')?.addEventListener('click', () => registrarHuella(c, recargar));
   document.getElementById('as-olvidar')?.addEventListener('click', () => { guardarToken(null); recargar(); });
