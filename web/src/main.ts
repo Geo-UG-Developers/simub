@@ -128,6 +128,14 @@ function bienvenida() {
 }
 
 // ---------------------------------------------------------------- inicio
+const DESC_TIPO: Record<Tipo, string> = {
+  incendio: 'Casa, negocio, vehículo, pastizal o cerro',
+  accidente: 'Choques, atropellos y personas atrapadas',
+  gas: 'Olor a gas, tanque o tubería dañada',
+  fauna: 'Enjambres, reptiles y otros animales',
+  infraestructura: 'Árboles, postes, cables o bardas caídas',
+  otra: 'Inundaciones y cualquier otra situación',
+};
 function inicio() {
   if (!vioBienvenida()) { bienvenida(); return; }
   app.innerHTML = `
@@ -147,10 +155,10 @@ function inicio() {
   </header>
   <main class="pantalla">
     <h2 class="titulo">¿Qué quieres reportar?</h2>
-    <div class="rejilla">
-      ${ORDEN_TIPOS.map((t) => { const f = FORMULARIOS[t]; return `<a class="tarjeta-tipo" href="#/reportar/${t}" style="--c:${f.color}">
-        <span class="ic">${I[t](26)}</span><b>${f.nombre}</b></a>`; }).join('')}
-    </div>
+    <ul class="lista-tipos">
+      ${ORDEN_TIPOS.map((t) => { const f = FORMULARIOS[t]; return `<li><a href="#/reportar/${t}" style="--c:${f.color}">
+        <span class="lt-ic">${I[t](26)}</span><span class="lt-txt"><b>${f.nombre}</b><small>${DESC_TIPO[t]}</small></span>${I.flecha(18)}</a></li>`; }).join('')}
+    </ul>
     <a class="tarjeta-revision" href="#/revision"><span class="ic">${I.revision(22)}</span>
       <span><b>Solicitar revisión de seguridad</b><small>Agenda una visita a tu domicilio o negocio</small></span>${I.flecha(20)}</a>
   </main></div>${nav('inicio')}`;
