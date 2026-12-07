@@ -63,6 +63,8 @@ function aviso(txt: string) {
 }
 const telEstacion = () => info?.config.estacion?.telefono?.replace(/\D/g, '') ?? '';
 
+// Página institucional: sustituye a los enlaces de redes sociales.
+const SITIO = 'https://simubgto.com.mx';
 const SIN_CONEXION = '<div class="vacio"><b>No hay conexión con la estación</b><p>Revisa tu internet y vuelve a abrir esta pantalla. Si es una emergencia, llama al 911.</p></div>';
 
 // ---------------------------------------------------------------- piezas
@@ -138,7 +140,7 @@ function inicio() {
     <h2 class="titulo">¿Qué quieres reportar?</h2>
     <div class="rejilla">
       ${ORDEN_TIPOS.map((t) => { const f = FORMULARIOS[t]; return `<a class="tarjeta-tipo" href="#/reportar/${t}" style="--c:${f.color}">
-        <span class="ic">${I[t](32)}</span><b>${f.nombre}</b></a>`; }).join('')}
+        <span class="ic">${I[t](26)}</span><b>${f.nombre}</b></a>`; }).join('')}
     </div>
     <a class="tarjeta-revision" href="#/revision"><span class="ic">${I.revision(22)}</span>
       <span><b>Solicitar revisión de seguridad</b><small>Agenda una visita a tu domicilio o negocio</small></span>${I.flecha(20)}</a>
@@ -527,7 +529,9 @@ function apoya() {
         <p class="enlaces-est">${telEstacion() ? `<a href="tel:${telEstacion()}">${I.tel(16)} ${esc(e?.telefono_texto ?? e?.telefono)}</a>` : ''}
           ${e?.whatsapp ? `<a href="https://wa.me/52${esc(e.whatsapp.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp ${esc(e.whatsapp_texto ?? e.whatsapp)}</a>` : ''}
           ${e?.correo ? `<a href="mailto:${esc(e.correo)}">${esc(e.correo)}</a>` : ''}
-          ${Object.entries(e?.redes ?? {}).filter(([, u]) => /^https:\/\//.test(u)).map(([k, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(k[0].toUpperCase() + k.slice(1))}</a>`).join('')}</p></section>
+          </p>
+        <a class="boton-sitio" href="${SITIO}" target="_blank" rel="noopener"><img src="${BASE}escudo-192.png" alt="" width="44" height="44">
+          <span><b>Conoce a SIMUB</b><small>simubgto.com.mx</small></span>${I.flecha(18)}</a></section>
       <p class="legal centro"><a href="#/privacidad">Aviso de privacidad</a> · <a href="#/terminos">Términos de uso</a></p>
       <p class="credito oscuro"><img src="${BASE}geoug.png" alt=""><span>App desarrollada sin costo por <b>GEO UG Developers</b> · Universidad de Guanajuato</span></p>`;
     let monto = '';

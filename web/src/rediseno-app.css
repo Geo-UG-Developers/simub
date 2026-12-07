@@ -28,16 +28,18 @@
 .fila-noticia em { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; }
 
 /* ---------- ¿Qué quieres reportar? -------------------------------------------------- */
-.rejilla { gap: 8px; }
-.tarjeta-tipo { border-radius: var(--r2); box-shadow: none; border: 1px solid var(--linea); border-left: 8px solid var(--c, var(--guinda));
-  min-height: 104px; padding: 14px 14px 12px; justify-content: space-between; gap: 10px; }
-.tarjeta-tipo .ic { background: none; width: auto; height: auto; border-radius: 0; justify-content: flex-start; color: var(--c, var(--guinda)); }
-.tarjeta-tipo b { font: 700 22px/1.05 'Barlow Condensed', 'Barlow', sans-serif; }
-/* Incendio y Accidente: los más reportados, más altos. */
-.rejilla > .tarjeta-tipo:nth-child(-n+2) { min-height: 132px; }
-.rejilla > .tarjeta-tipo:nth-child(-n+2) b { font-size: 28px; }
-.tarjeta-revision { border: 1px solid var(--linea); border-left: 8px solid var(--dorado); border-radius: var(--r2); }
-.tarjeta-revision .ic { background: none; width: auto; height: auto; border-radius: 0; }
+/* Misma estructura que la primera versión (ícono arriba, nombre abajo, todas iguales), más sobria:
+   ícono blanco en un cuadro de color sólido, borde fino, sin sombra ni barra lateral. */
+.rejilla { gap: 10px; }
+.tarjeta-tipo { border-radius: var(--r2); box-shadow: none; border: 1px solid var(--borde); background: #fff;
+  min-height: 118px; padding: 14px; justify-content: space-between; gap: 12px; transition: border-color .15s ease-out, background-color .15s ease-out; }
+.tarjeta-tipo .ic { width: 46px; height: 46px; border-radius: 10px; background: var(--c, var(--guinda)); color: #fff; display: grid; place-items: center; }
+.tarjeta-tipo .ic svg { width: 26px; height: 26px; }
+.tarjeta-tipo b { font: 600 17px/1.2 'Barlow', sans-serif; color: var(--tinta); }
+.tarjeta-tipo:active { background: #F6F7F8; }
+@media (hover: hover) and (pointer: fine) { .tarjeta-tipo:hover { border-color: var(--c, var(--guinda)); } }
+.tarjeta-revision { border: 1px solid var(--borde); border-radius: var(--r2); box-shadow: none; }
+.tarjeta-revision .ic { width: 40px; height: 40px; border-radius: 10px; background: var(--dorado); color: #3A0E12; display: grid; place-items: center; flex: none; }
 
 /* ---------- Superficies: dos radios --------------------------------------------------- */
 .tarjeta, .noticia-dest, .articulo, .hero-apoya, .tarjeta-vol { border-radius: var(--r2); }
@@ -74,3 +76,13 @@
 /* ---------- Formulario --------------------------------------------------------------- */
 .chip-op.on { border-width: 2px; }
 .pie-fijo, .nav { border-top-color: var(--borde); }
+
+/* ---------- Botón a la página institucional (en lugar de redes sociales) -------------- */
+.boton-sitio { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--borde);
+  border-radius: var(--r2); background: #fff; color: var(--tinta); text-decoration: none; }
+.boton-sitio img { width: 44px; height: 44px; flex: none; }
+.boton-sitio span { flex: 1; display: flex; flex-direction: column; }
+.boton-sitio b { font: 700 19px/1.1 'Barlow Condensed', 'Barlow', sans-serif; color: var(--guinda); }
+.boton-sitio small { color: var(--tenue); font-size: 13px; }
+.boton-sitio svg { color: var(--guinda); flex: none; }
+@media (hover: hover) and (pointer: fine) { .boton-sitio:hover { border-color: var(--guinda); } }

@@ -41,7 +41,7 @@ export interface Informe {
     personal: string[] | null; acciones: string | null; lat: number; lon: number }[];
 }
 
-const rpc = async <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> => {
+export const rpc = async <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> => {
   const { data, error } = await dbp.rpc(fn, args);
   if (error) throw new Error(error.message);
   return data as T;
@@ -215,6 +215,24 @@ export async function entrar(email: string, clave: string, cliente = dbp): Promi
   if (!r.ok || !j.sesion?.access_token) return { ok: false, error: 'servidor' };
   const { data, error } = await cliente.auth.setSession({ access_token: j.sesion.access_token, refresh_token: j.sesion.refresh_token });
   return error || !data.user ? { ok: false, error: 'servidor' } : { ok: true, user_id: data.user.id };
+}
+/** Crear cuenta con correo del personal + código de alta (función «alta»). */
+export async function crearCuenta(email: string, codigo: string, clave: string): Promise<{ ok: true } | { ok: false; mensaje: string }> {
+  let r: Response;
+  try {
+    r = await fetch(`${SUPABASE_URL}/functions/v1/alta`, { method: 'POST',
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ email, codigo, password: clave }) });
+  } catch { return { ok: false, mensaje: 'Sin conexión. Revisa el internet.' }; }
+  const j = await r.json().catch(() => ({}));
+  if (r.ok && j.ok) return { ok: true };
+  const M: Record<string, string> = {
+    no_coincide: 'El correo y el código no coinciden, o el código ya venció. Revisa los dos o pide un código nuevo al Admin. Maestro.',
+    ya_existe: 'Ese correo ya tiene cuenta. Entra con tu contraseña o pide ayuda al Admin. Maestro.',
+    clave: 'La contraseña debe tener al menos 10 caracteres.',
+    datos: 'Revisa el correo y el código (formato XXXXX-XXXXX).',
+  };
+  return { ok: false, mensaje: r.status === 429 ? 'Demasiados intentos desde esta conexión. Espera 15 minutos.' : M[j.error] ?? 'No se pudo crear la cuenta. Intenta de nuevo.' };
 }
 export const textoAcceso = (r: ResultadoAcceso) => r.ok ? '' : r.error === 'bloqueado'
   ? 'Cuenta bloqueada 30 minutos por 5 intentos fallidos. Se avisó al Admin. Maestro; él puede desbloquearla en Ajustes.'

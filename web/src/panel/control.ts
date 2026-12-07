@@ -10,6 +10,7 @@ import {
   borrarAuditoria, control, dbp, entrar, estadoVoluntario, latido, respaldo, sesionCerrar, sesionIniciar, textoAcceso, voluntarios, yo, type Yo,
 } from './datos';
 import type { Ctx } from './mando';
+import { cerrarGuardiaCabina } from './asistencia';
 
 const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -36,6 +37,7 @@ export async function arrancarSesion(userId: string, anterior: number | null = n
 }
 export async function terminarSesion(motivo = 'cierre') {
   clearInterval(pulso);
+  await cerrarGuardiaCabina(motivo);   // en la computadora de cabina, salir o entregar el turno cierra la guardia
   if (sesion) { await sesionCerrar(sesion.id, motivo).catch(() => {}); }
   sesion = null; try { sessionStorage.removeItem(CLAVE); } catch { /* */ }
 }

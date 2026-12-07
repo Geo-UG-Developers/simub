@@ -108,3 +108,63 @@ html.oscuro .m-avisos .av-n { color: var(--est-ambar); }
 .tg-c b { font-size: clamp(26px, 2vw, 44px); }
 .tg-panel, .tg-mapa, .tg-barra { border-radius: var(--r2); }
 .tg-fila, .tg-pron > div, .tg-avisos li, .tg-riesgo, .tg-c { border-radius: var(--r1); }
+
+/* =====================================================================================
+   Asistencia: guardia, huella y horas de servicio
+   ===================================================================================== */
+.acciones-fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tabla td.num, .tabla th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.nw { white-space: nowrap; }
+
+.as-mia { display: grid; grid-template-columns: 1fr auto; gap: 14px 24px; align-items: center; border-left: 8px solid var(--est-gris); }
+.as-mia .acciones-fila, .as-mia > p { grid-column: 1 / -1; }
+.as-mia:has(.as-estado.on) { border-left-color: var(--est-verde); }
+.as-estado { display: flex; gap: 12px; align-items: center; }
+.as-estado b { display: block; font: 700 24px/1.1 'Barlow Condensed', 'Barlow', sans-serif; }
+.as-punto { width: 14px; height: 14px; border-radius: 50%; background: var(--est-gris); flex: none; }
+.as-estado.on .as-punto { background: var(--est-verde); box-shadow: 0 0 0 4px color-mix(in srgb, var(--est-verde) 25%, transparent); }
+.as-num { text-align: right; }
+.as-num b { display: block; font: 700 44px/1 'Barlow Condensed', 'Barlow', sans-serif; font-variant-numeric: tabular-nums; }
+.as-num span { color: var(--tenue); font-size: 13px; }
+@media (max-width: 640px) { .as-mia { grid-template-columns: 1fr; } .as-num { text-align: left; } }
+
+.as-lista { list-style: none; margin: 8px 0 0; padding: 0; }
+.as-lista li { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--borde); }
+.as-lista li:first-child { border-top: 0; }
+.as-ok, .as-pend { font-style: normal; font-weight: 700; font-size: 13px; }
+.as-ok { color: var(--est-verde); }
+.as-pend { color: var(--ambar, #8A5300); }
+html.oscuro .as-pend { color: var(--est-ambar); }
+.as-tabla tr.as-pv td:first-child { box-shadow: inset 4px 0 0 var(--est-ambar); }
+.as-codigo { border: 1px solid var(--borde); border-left: 6px solid var(--dorado); border-radius: var(--r1); }
+.as-codigo-txt { font: 700 38px/1 'Barlow Condensed', 'Barlow', sans-serif; letter-spacing: 3px; margin: 8px 0; font-variant-numeric: tabular-nums; user-select: all; }
+.as-huella-btn { min-height: 52px; width: 100%; font-size: 17px; }
+
+/* Escáner */
+.esc-caja video { width: 100%; max-height: 60vh; aspect-ratio: 3 / 4; object-fit: cover; background: #000; border-radius: var(--r1); }
+
+/* Pantalla del QR en la computadora de cabina */
+body.modo-qr { background: #F4F5F7; }
+.qr-pantalla { min-height: 100vh; display: flex; flex-direction: column; color: var(--tinta); }
+.qr-cab { display: flex; align-items: center; gap: 14px; padding: 14px 28px; background: var(--guinda); color: #fff; }
+.qr-cab b { display: block; font: 700 26px/1 'Barlow Condensed', 'Barlow', sans-serif; color: #E3C98E; }
+.qr-cab span { color: #EFDDDF; }
+.qr-cab .qr-volver { margin-left: auto; background: transparent; color: #fff; border-color: rgba(255,255,255,.4); }
+.qr-cuerpo { flex: 1; display: grid; grid-template-columns: minmax(320px, 46vh) 1fr; gap: 6vw; align-items: center; padding: 4vh 6vw; }
+.qr-marco { background: #fff; border: 1px solid var(--borde); border-radius: var(--r2); padding: 18px; }
+.qr-img svg { width: 100%; height: auto; display: block; }
+.qr-barra { height: 6px; background: var(--borde); border-radius: 3px; margin-top: 14px; overflow: hidden; }
+.qr-barra i { display: block; height: 100%; background: var(--guinda); transition: width 1s linear; }
+.qr-reloj { font: 700 clamp(40px, 6vw, 88px)/1 'Barlow Condensed', 'Barlow', sans-serif; margin: 0 0 12px; font-variant-numeric: tabular-nums; }
+.qr-texto h1 { font: 700 clamp(28px, 3vw, 44px)/1.1 'Barlow Condensed', 'Barlow', sans-serif; margin: 0 0 14px; }
+.qr-texto ol { font-size: clamp(17px, 1.4vw, 22px); line-height: 1.6; padding-left: 1.2em; margin: 0 0 12px; }
+.qr-texto h2 { font: 700 20px 'Barlow Condensed', 'Barlow', sans-serif; margin: 24px 0 6px; }
+.qr-guardia { list-style: none; padding: 0; margin: 0; columns: 2; }
+.qr-guardia li { padding: 4px 0; break-inside: avoid; }
+.qr-guardia li span { color: var(--tenue); margin-left: 8px; font-size: 14px; }
+@media (max-width: 900px) { .qr-cuerpo { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .qr-barra i { transition: none; } }
+.as-tabla { min-width: 640px; }
+.as-tabla th { white-space: nowrap; }
+.as-alertas { list-style: none; padding: 0; margin: 4px 0 10px; }
+.as-alertas li { padding: 2px 0; }

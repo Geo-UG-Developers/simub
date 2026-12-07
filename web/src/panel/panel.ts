@@ -25,7 +25,8 @@ import { vistaMapa } from './mapa';
 import { vistaForestal } from './forestal';
 import { vistaHerramientas } from './herramientas';
 import { vistaCapacitacion } from './capacitacion';
-import { guardia as leerGuardia, entrar, textoAcceso } from './datos';
+import { marcarConQr, ofrecerGuardia, vistaAsistencia, vistaQr } from './asistencia';
+import { crearCuenta, guardia as leerGuardia, entrar, textoAcceso } from './datos';
 import { activarClaves, campoClave } from './clave';
 import { alCambiar, avisarVentanas } from './ventanas';
 import { activarRespaldo, arrancarSesion, cambioTurno, copiaAutomatica, tarjetaRespaldo, terminarSesion, vistaControl, vistaVoluntarios } from './control';
@@ -89,7 +90,7 @@ function limpiar() {
   ciclos.forEach((x) => clearInterval(x)); ciclos = []; refrescos = [];
   if (mapa2) { mapa2.remove(); mapa2 = null; }
   if (reloj) { clearInterval(reloj); reloj = undefined; }
-  alarma.parar(); document.body.classList.remove('modo-guardia'); pararCampo();
+  alarma.parar(); document.body.classList.remove('modo-guardia', 'modo-qr'); pararCampo();
 }
 const capaBase = (m: L.Map) => {
   m.attributionControl.setPrefix(false);
@@ -155,16 +156,45 @@ function pantallaAcceso(mensaje = '', ok = '') {
     ${ok ? `<p class="ok-txt" role="status">${esc(ok)}</p>` : ''}
     <button class="btn primario" type="submit">Entrar</button>
     <p class="tenue chica">¿Olvidaste tu contraseña? Pídela al Admin. Maestro: las contraseñas solo las asigna y cambia él.</p>
-    <p class="tenue chica">Las cuentas las da de alta el administrador de SIMUB.</p>
+    <p class="tenue chica">¿Eres del personal y te dieron un código de alta? <a href="#" id="crear-cuenta">Crear mi cuenta</a></p>
     <p class="credito"><img src="${BASE}geoug.png" alt=""> GEO UG Developers</p>
   </form></main>`;
   activarVerClave();
+  $('crear-cuenta').addEventListener('click', (e) => { e.preventDefault(); pantallaAlta(); });
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const b = (e.target as HTMLFormElement).querySelector<HTMLButtonElement>('button[type=submit]')!; b.disabled = true; b.textContent = 'Verificando…';
     const correoTxt = $<HTMLInputElement>('correo').value.trim();
     const r = await entrar(correoTxt, $<HTMLInputElement>('clave').value);
     if (!r.ok) { pantallaAcceso(textoAcceso(r)); $<HTMLInputElement>('correo').value = correoTxt; return; }
+    avisarVentanas('sesion'); iniciar();
+  });
+}
+// Crear cuenta: sólo con el correo registrado en el personal y el código de alta que entrega el Admin. Maestro.
+function pantallaAlta(mensaje = '', datos: { correo?: string; codigo?: string } = {}) {
+  limpiar();
+  raiz.innerHTML = `<main class="acceso"><form class="caja-acceso" id="form-alta" autocomplete="off">
+    <img src="${BASE}escudo-192.png" alt="" class="escudo-acc"><h1>Crear mi cuenta</h1>
+    <p class="tenue">Usa el correo con el que estás registrado en el personal de SIMUB y el código de alta que te entregó el Admin. Maestro.</p>
+    <label>Correo<input type="email" id="a-correo" autocomplete="email" required value="${esc(datos.correo ?? '')}"></label>
+    <label>Código de alta<input id="a-codigo" required placeholder="XXXXX-XXXXX" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" value="${esc(datos.codigo ?? '')}"></label>
+    ${campoClave('a-clave1', 'Contraseña (mínimo 10 caracteres)', 'new-password')}${campoClave('a-clave2', 'Repítela', 'new-password')}
+    ${mensaje ? `<p class="error-txt" role="alert">${esc(mensaje)}</p>` : ''}
+    <button class="btn primario" type="submit">Crear cuenta</button>
+    <p class="tenue chica"><a href="#" id="a-volver">Ya tengo cuenta: entrar</a></p></form></main>`;
+  activarVerClave();
+  $('a-volver').addEventListener('click', (e) => { e.preventDefault(); pantallaAcceso(); });
+  $('form-alta').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const correo = $<HTMLInputElement>('a-correo').value.trim(), codigo = $<HTMLInputElement>('a-codigo').value.trim();
+    const c1 = $<HTMLInputElement>('a-clave1').value, c2 = $<HTMLInputElement>('a-clave2').value;
+    if (c1.length < 10) return pantallaAlta('La contraseña debe tener al menos 10 caracteres.', { correo, codigo });
+    if (c1 !== c2) return pantallaAlta('Las dos contraseñas no coinciden.', { correo, codigo });
+    const b = (e.target as HTMLFormElement).querySelector<HTMLButtonElement>('button[type=submit]')!; b.disabled = true; b.textContent = 'Creando…';
+    const r = await crearCuenta(correo, codigo, c1);
+    if (!r.ok) return pantallaAlta(r.mensaje, { correo, codigo });
+    const ent = await entrar(correo, c1);
+    if (!ent.ok) return pantallaAcceso('', 'Cuenta creada. Ya puedes entrar con tu correo y tu contraseña.');
     avisarVentanas('sesion'); iniciar();
   });
 }
@@ -209,6 +239,7 @@ async function iniciar() {
   await arrancarSesion(data.session.user.id);
   ir();
   copiaAutomatica(ctx);
+  if (mio.rol !== 'campo') ofrecerGuardia(ctx);
 }
 async function salir() { limpiar(); await terminarSesion('cierre'); await dbp.auth.signOut(); mio = null; avisarVentanas('sesion'); history.replaceState(null, '', location.pathname); pantallaAcceso(); }
 
@@ -225,6 +256,7 @@ const SECCIONES: { id: string; txt: string; ic: (n: number) => string; roles?: s
   { id: 'forestal', txt: 'Incendios', ic: I.incendio, roles: ['admin', 'coordinador', 'guardia'] },
   { id: 'herramientas', txt: 'Herramientas', ic: I.gps },
   { id: 'agenda', txt: 'Revisiones', ic: I.calendario, roles: ['admin', 'coordinador', 'guardia'] },
+  { id: 'asistencia', txt: 'Asistencia', ic: I.check, roles: ['admin', 'coordinador', 'guardia'] },
   { id: 'informe', txt: 'Informes', ic: I.noticias, roles: ['admin'] },
   { id: 'capacitacion', txt: 'Capacitación', ic: I.check, roles: ['admin', 'coordinador'] },
   { id: 'voluntarios', txt: 'Voluntariado', ic: I.mano, roles: ['admin'] },
@@ -267,7 +299,7 @@ const ctx: Ctx = {
   ciclo: (fn, ms) => { ciclos.push(window.setInterval(fn, ms)); refrescos.push(fn); },
   nuevoMapa: (id) => { mapa = L.map(id); capaBase(mapa); return mapa; },
   yo: () => mio!,
-  turno: () => cambioTurno(ctx, mio!, async () => { mio = await yo(); ir(); if (mio && mio.rol !== 'campo') paseDeLista(ctx, await leerGuardia().catch(() => undefined), () => ir()); }),
+  turno: () => cambioTurno(ctx, mio!, async () => { mio = await yo(); ir(); if (mio && mio.rol !== 'campo') { await ofrecerGuardia(ctx); paseDeLista(ctx, await leerGuardia().catch(() => undefined), () => ir()); } }),
 };
 
 // ================================================================ TABLERO DE GUARDIA
@@ -858,6 +890,11 @@ function ir() {
     case 'forestal': return vistaForestal(ctx);
     case 'herramientas': return vistaHerramientas(ctx);
     case 'capacitacion': return vistaCapacitacion(ctx);
+    case 'asistencia': return vistaAsistencia(ctx);
+    case 'qr': return vistaQr(ctx);
+    case 'entrada':   // llegó escaneando el QR con la cámara del teléfono
+      history.replaceState(null, '', '#asistencia'); vistaAsistencia(ctx);
+      return marcarConQr(ctx, arg ?? '', () => vistaAsistencia(ctx));
     case 'mando': return vistaMando(ctx);
     case 'captura': return vistaCaptura(ctx, arg);
     case 'control': return vistaControl(ctx);
