@@ -459,6 +459,8 @@ do $$ declare t text; r jsonb; q jsonb; gid bigint; c jsonb; pid int; pk bigint;
   perform pg_temp.ok(jsonb_array_length(c->'por_mes') = 12 and (c->>'total')::int >= 0, 'estadísticas públicas: ' || c::text);
   perform pg_temp.ok(not (c::text ~* 'lugar|telefono|reportante|nombre'), 'sin datos personales');
   perform pg_temp.ok(has_function_privilege('anon', 'sitio_estadisticas(int)', 'execute'), 'la página las puede leer sin sesión');
+  perform pg_temp.ok(not (sitio_unidades()::text ~* 'estado|servicio|nota'), 'unidades públicas sin estado ni servicio');
+  perform pg_temp.ok(has_function_privilege('anon', 'sitio_unidades()', 'execute'), 'unidades públicas sin sesión');
 end $$;
 
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'

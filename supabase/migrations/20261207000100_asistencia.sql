@@ -516,3 +516,15 @@ language sql stable security definer set search_path = public, extensions as $$
 $$;
 revoke execute on function sitio_estadisticas(int) from public;
 grant execute on function sitio_estadisticas(int) to anon, authenticated;
+
+-- Unidades para la página institucional: sólo clave y tipo de las activas (nunca su estado ni a qué servicio van).
+create or replace function sitio_unidades() returns jsonb
+language sql stable security definer set search_path = public, extensions as $$
+  select coalesce(jsonb_agg(jsonb_build_object('clave', nombre, 'tipo', tipo) order by nombre), '[]') from unidades where activa
+$$;
+revoke execute on function sitio_unidades() from public;
+grant execute on function sitio_unidades() to anon, authenticated;
+
+-- Página institucional entre los botones de redes (los perfiles ya vienen del formulario de SIMUB).
+update config_publica set actualizado_en = now(), valor = jsonb_set(valor, '{redes}', coalesce(valor->'redes', '{}') || '{"web": "https://simubgto.com.mx"}')
+where clave = 'estacion';
