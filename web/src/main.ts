@@ -1,5 +1,6 @@
 // SIMUB · app ciudadana. Pantallas con rutas en el "#" de la URL.
 import './seguridad';
+import { esIOS, guardarTema, instalada, instalar, puedeInstalarDirecto, temaGuardado, type Tema } from './tema';
 import './estilos.css';
 import 'leaflet/dist/leaflet.css';
 import './mejoras-ui.css';
@@ -116,7 +117,10 @@ function bienvenida() {
     </div>
     <div class="bv-pie">
       <button class="boton rojo" id="comenzar" type="button">Reportar una emergencia</button>
-      <a class="boton contorno" href="tel:911">Llamar al 911</a>
+      <div class="llamadas">
+        <a class="boton contorno" href="tel:911">${I.tel(18)} Llamar al 911</a>
+        <a class="boton contorno" id="tel-est-bv" href="tel:4737346959">Llamar a la estación</a>
+      </div>
       <div class="credito"><img src="${BASE}geoug-clara.png" alt=""><span>Desarrollado por <b>GEO UG Developers</b></span></div>
       <p class="legal-claro">Al continuar aceptas los <a href="#/terminos">términos de uso</a> y el <a href="#/privacidad">aviso de privacidad</a>.</p>
     </div>
@@ -125,6 +129,7 @@ function bienvenida() {
     try { sessionStorage.setItem(CLAVE_BV, '1'); } catch { /* */ }
     location.hash = '#/inicio'; if (location.hash === '#/inicio') ir();
   });
+  infoPublica().then((x) => { info = x; const t = telEstacion(); const a = document.getElementById('tel-est-bv') as HTMLAnchorElement | null; if (a && t.length === 10) a.href = `tel:${t}`; }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- inicio
@@ -145,6 +150,7 @@ function inicio() {
     <div class="fila-marca">
       <img src="${BASE}escudo-192.png" alt="" class="escudo-chico">
       <div><b>SIMUB</b><span>Bomberos Voluntarios, A.C.</span></div>
+      <a class="redondo borde" href="#/ajustes" aria-label="Ajustes">${I.ajustes(21)}</a>
       <a class="redondo borde" href="#/mis" aria-label="Mis reportes">${I.campana(22)}</a>
     </div>
     <p class="cab-aviso">¿Hay vidas en riesgo? Llama primero al 911. La app no sustituye una llamada de emergencia.</p>
@@ -570,6 +576,38 @@ function apoya() {
   }).catch(() => { $('contenido').innerHTML = SIN_CONEXION; });
 }
 
+// ---------------------------------------------------------------- ajustes
+function ajustes() {
+  const t = temaGuardado();
+  const op = (v: Tema, txt: string, sub: string) => `<label class="opcion"><input type="radio" name="tema" value="${v}" ${t === v ? 'checked' : ''}><span><b>${txt}</b><small>${sub}</small></span></label>`;
+  let instalar_ = '';
+  if (!instalada()) {
+    instalar_ = `<section class="tarjeta" id="caja-instalar"><h2 class="sec">Agregar SIMUB a tu pantalla de inicio</h2>
+      <p class="tenue">Crea un acceso directo para abrir SIMUB como una app, sin descargar nada de una tienda. Ocupa muy poco espacio.</p>
+      ${puedeInstalarDirecto() ? '<button class="boton" id="btn-instalar" type="button">Agregar a la pantalla de inicio</button>'
+        : esIOS() ? `<ol class="pasos"><li>Toca <b>Compartir</b> ${I.compartir(18)} en la barra de Safari.</li><li>Elige <b>Agregar a inicio</b>.</li><li>Toca <b>Agregar</b>. El ícono de SIMUB aparecerá con tus apps.</li></ol>
+          <p class="tenue chica">Debe hacerse desde Safari.</p>`
+        : `<ol class="pasos"><li>Abre el menú del navegador (⋮ arriba a la derecha).</li><li>Elige <b>Agregar a la pantalla principal</b> o <b>Instalar app</b>.</li><li>Confirma. El ícono de SIMUB aparecerá con tus apps.</li></ol>`}
+    </section>`;
+  }
+  app.innerHTML = `<div class="con-nav">${cabecera('Ajustes', '#/inicio')}<main class="pantalla">
+    <section class="tarjeta"><h2 class="sec">Apariencia</h2>
+      <fieldset class="opciones"><legend class="oculto">Tema</legend>
+        ${op('sistema', 'Automático', 'Igual que tu teléfono')}${op('claro', 'Claro', 'Fondo blanco')}${op('oscuro', 'Oscuro', 'Fondo oscuro, cansa menos la vista de noche')}
+      </fieldset></section>
+    ${instalar_}
+    <div id="caja-avisos"></div>
+    <section class="tarjeta"><h2 class="sec">Acerca de SIMUB</h2>
+      <p class="enlaces-est"><a href="#/privacidad">Aviso de privacidad</a><a href="#/terminos">Términos de uso</a><a href="${SITIO}" target="_blank" rel="noopener">simubgto.com.mx</a></p>
+      <p class="credito oscuro"><img src="${BASE}geoug.png" alt=""><span>Desarrollada por <b>GEO UG Developers</b> · Universidad de Guanajuato</span></p></section>
+  </main></div>${nav('')}`;
+  app.querySelectorAll<HTMLInputElement>('input[name="tema"]').forEach((r) => r.addEventListener('change', () => guardarTema(r.value as Tema)));
+  document.getElementById('btn-instalar')?.addEventListener('click', async () => {
+    if (await instalar()) { aviso('Listo: SIMUB quedó en tu pantalla de inicio.'); document.getElementById('caja-instalar')?.remove(); }
+  });
+  tarjetaAvisos('caja-avisos');
+}
+
 // ---------------------------------------------------------------- voluntariado (formulario)
 function voluntario() {
   const d = info?.config.donativos;
@@ -628,6 +666,7 @@ function ir() {
     case 'noticia': return noticia(arg);
     case 'apoya': return apoya();
     case 'voluntario': return voluntario();
+    case 'ajustes': return ajustes();
     case 'privacidad': return legal('privacidad');
     case 'terminos': return legal('terminos');
     default: return inicio();
