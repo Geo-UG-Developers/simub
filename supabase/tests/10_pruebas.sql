@@ -384,7 +384,7 @@ do $$ declare t text; r jsonb; q jsonb; gid bigint; c jsonb; pid int; pk bigint;
   update asistencias set entrada = now() - interval '20 hours' where user_id = '44444444-4444-4444-8444-444444444444' and salida is null;
   perform pg_temp.ok(asistencia_estado(t)->'abierta' = 'null'::jsonb, 'cierre automático al consultar');
   select id into gid from asistencias where user_id = '44444444-4444-4444-8444-444444444444' and origen_salida = 'automatico';
-  perform pg_temp.ok(gid is not null and (select por_validar and salida = entrada + interval '12 hours' from asistencias where id = gid), 'automático a 12 h y por validar');
+  perform pg_temp.ok(gid is not null and (select por_validar and sin_salida and salida = entrada from asistencias where id = gid), 'automático: «Sin salida», 0 h y por revisar');
   -- el cabinero no ve ni corrige lo de los demás
   begin perform asistencia_resumen(now() - interval '1 day', now()); perform pg_temp.ok(false, 'cabinero vio resumen');
   exception when insufficient_privilege then null; end;
@@ -461,6 +461,61 @@ do $$ declare t text; r jsonb; q jsonb; gid bigint; c jsonb; pid int; pk bigint;
   perform pg_temp.ok(has_function_privilege('anon', 'sitio_estadisticas(int)', 'execute'), 'la página las puede leer sin sesión');
   perform pg_temp.ok(not (sitio_unidades()::text ~* 'estado|servicio|nota'), 'unidades públicas sin estado ni servicio');
   perform pg_temp.ok(has_function_privilege('anon', 'sitio_unidades()', 'execute'), 'unidades públicas sin sesión');
+end $$;
+
+-- 21. Candado de horas: sólo suman guardias con entrada y salida, más de 24 h espera revisión, cierre de mes
+do $$ declare r jsonb; g bigint; m date := (date_trunc('month', now() at time zone 'America/Mexico_City') - interval '1 month')::date;
+  ini timestamptz := (date_trunc('month', now() at time zone 'America/Mexico_City'))::timestamp at time zone 'America/Mexico_City'; x jsonb; begin
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  r := asistencia_resumen(ini, now());
+  perform pg_temp.ok(not exists (select 1 from jsonb_array_elements(r->'personas') p where (p->>'guardias')::int = 0 and (p->>'minutos')::int > 0),
+    'quien no tiene guardias suma 0 h (antes salían las horas del mes completo)');
+  -- guardia abierta: no suma
+  delete from asistencias where user_id = '55555555-5555-4555-8555-555555555555';
+  insert into asistencias (user_id, nombre, entrada, origen_entrada) values ('55555555-5555-4555-8555-555555555555', 'Coord', now() - interval '3 hours', 'qr') returning id into g;
+  select p into x from jsonb_array_elements(asistencia_resumen(ini, now())->'personas') p where p->>'user_id' = '55555555-5555-4555-8555-555555555555';
+  perform pg_temp.ok((x->>'minutos')::int = 0 and (x->>'abierta')::boolean, 'guardia abierta no suma');
+  -- abierta más de 14 h: «Sin salida», 0 h
+  update asistencias set entrada = now() - interval '15 hours' where id = g;
+  perform _cerrar_guardias_vencidas();
+  perform pg_temp.ok((select sin_salida and salida = entrada and por_validar from asistencias where id = g), 'más de 14 h: Sin salida');
+  begin perform asistencia_validar(g); perform pg_temp.ok(false, 'validó una Sin salida');
+  exception when others then perform pg_temp.ok(sqlerrm = 'sin_salida', 'una Sin salida se corrige con hora, no se valida'); end;
+  -- corrección de más de 24 h: no suma hasta validarla
+  perform asistencia_corregir(g, now() - interval '30 hours', now() - interval '2 hours', 'Turno doble confirmado');
+  select p into x from jsonb_array_elements(asistencia_resumen(now() - interval '2 days', now())->'personas') p where p->>'user_id' = '55555555-5555-4555-8555-555555555555';
+  perform pg_temp.ok((x->>'minutos')::int = 0, 'más de 24 h no suma mientras esté por revisar');
+  perform asistencia_validar(g);
+  select p into x from jsonb_array_elements(asistencia_resumen(now() - interval '2 days', now())->'personas') p where p->>'user_id' = '55555555-5555-4555-8555-555555555555';
+  perform pg_temp.ok((x->>'minutos')::int = 28 * 60, 'validada: suma 28 h');
+  -- ajustes configurables sólo por el Admin.
+  perform pg_temp.ok((asistencia_ajustes_guardar(12, 10, 200)->>'horas_cierre')::int = 12, 'ajustes guardados');
+  perform asistencia_ajustes_guardar(14, 10, 200);
+  -- cierre del mes anterior
+  insert into asistencias (user_id, nombre, entrada, salida, origen_entrada, origen_salida, por_validar)
+    values ('55555555-5555-4555-8555-555555555555', 'Coord', (m + 3)::timestamp at time zone 'America/Mexico_City', (m + 3)::timestamp at time zone 'America/Mexico_City' + interval '8 hours', 'qr', 'qr', true) returning id into g;
+  begin perform asistencia_cerrar_mes(m); perform pg_temp.ok(false, 'cerró con pendientes');
+  exception when others then perform pg_temp.ok(sqlerrm = 'pendientes', 'no se cierra con registros por revisar'); end;
+  perform asistencia_validar(g);
+  r := asistencia_cerrar_mes(m);
+  perform pg_temp.ok((r->>'cerrado')::boolean and (r->>'minutos_validados')::int = 480, 'mes cerrado con 8 h validadas');
+  begin perform asistencia_corregir(g, (m + 3)::timestamp at time zone 'America/Mexico_City', (m + 3)::timestamp at time zone 'America/Mexico_City' + interval '9 hours', 'Cambio después del cierre');
+    perform pg_temp.ok(false, 'editó un mes cerrado');
+  exception when others then perform pg_temp.ok(sqlerrm = 'mes_cerrado', 'un mes cerrado no se edita'); end;
+  begin perform asistencia_cerrar_mes(current_date); perform pg_temp.ok(false, 'cerró el mes en curso');
+  exception when others then perform pg_temp.ok(sqlerrm = 'mes_en_curso', 'el mes en curso no se cierra'); end;
+  begin perform asistencia_reabrir_mes(m, 'no'); perform pg_temp.ok(false, 'reabrió sin motivo');
+  exception when others then perform pg_temp.ok(sqlerrm = 'motivo', 'reabrir exige motivo'); end;
+  perform asistencia_reabrir_mes(m, 'Falta capturar una guardia');
+  perform asistencia_corregir(g, (m + 3)::timestamp at time zone 'America/Mexico_City', (m + 3)::timestamp at time zone 'America/Mexico_City' + interval '9 hours', 'Salió a las 9 h');
+  perform pg_temp.ok(true, 'reabierto se puede corregir');
+  perform pg_temp.como('44444444-4444-4444-8444-444444444444');
+  begin perform asistencia_cerrar_mes(m); perform pg_temp.ok(false, 'cabinero cerró el mes');
+  exception when insufficient_privilege then null; end;
+  begin perform asistencia_aplicar_sin_salida(m, true); perform pg_temp.ok(false, 'cabinero aplicó la regla');
+  exception when insufficient_privilege then null; end;
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  perform pg_temp.ok((asistencia_aplicar_sin_salida(current_date)->>'aplicado')::boolean = false, 'vista previa sin aplicar');
 end $$;
 
 -- 20. Chat del reporte (asistente → cabina) y encuesta

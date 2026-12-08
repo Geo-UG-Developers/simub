@@ -26,8 +26,8 @@ const guardarToken = (t: string | null) => { try { if (t) localStorage.setItem(C
 
 // ---------------------------------------------------------------- datos
 interface Estado { aplica: boolean; abierta: { id: number; entrada: string; origen: string } | null; cabina: boolean; huellas: number; huellas_pendientes: number; minutos_mes: number }
-interface Guardia { id: number; user_id?: string; nombre?: string; entrada: string; salida: string | null; origen_entrada: string; origen_salida: string | null; por_validar: boolean; nota: string | null; corregido_por?: string | null; equipo?: string | null; minutos: number }
-interface Persona { user_id: string; nombre: string; rol: string; minutos: number; guardias: number; mas_larga: number; por_validar: number; abierta: boolean; huellas: number }
+interface Guardia { id: number; user_id?: string; nombre?: string; entrada: string; salida: string | null; origen_entrada: string; origen_salida: string | null; por_validar: boolean; sin_salida?: boolean; nota: string | null; corregido_por?: string | null; equipo?: string | null; minutos: number }
+interface Persona { user_id: string; nombre: string; rol: string; minutos: number; guardias: number; mas_larga: number; por_validar: number; sin_salida?: number; abierta: boolean; huellas: number }
 interface Huella { id: number; equipo: string | null; aprobada: boolean; aprobada_por?: string | null; creada_en: string; ultimo_uso?: string | null; nombre?: string }
 interface Equipo { id: number; nombre: string; alta_por: string | null; alta_en: string; ultimo_uso: string | null }
 interface PersonalAlta { id: number; nombre: string; cargo: string | null; email: string | null; cuenta: boolean; codigo_vence: string | null; codigo_rol: string | null }
@@ -62,6 +62,11 @@ const ERR: Record<string, string> = {
   ya_tiene_cuenta: 'Esa persona ya tiene cuenta.',
   demasiadas: 'Demasiados intentos. Espera unos minutos.',
   huella_pendiente: 'Tu huella está pendiente: pide al comandante que la apruebe.',
+  mes_cerrado: 'Ese mes ya está cerrado. Para cambiarlo, el administrador debe reabrirlo con un motivo.',
+  mes_en_curso: 'El mes en curso no se puede cerrar todavía.',
+  pendientes: 'Hay registros abiertos o por revisar en ese mes. Revísalos antes de cerrar.',
+  no_cerrado: 'Ese mes no está cerrado.',
+  sin_salida: 'Una guardia «Sin salida» no se valida: corrígela con la hora real de salida y el motivo.',
 };
 const msj = (e: unknown) => { const t = e instanceof Error ? e.message : String(e); const k = Object.keys(ERR).find((x) => t.includes(x)); return k ? ERR[k] : 'No se pudo completar. Revisa el internet e inténtalo otra vez.'; };
 
@@ -263,7 +268,8 @@ const rangoMes = (m: string) => { const [a, mm] = m.split('-').map(Number);
   // medianoche de Guanajuato (UTC−6, sin horario de verano desde 2022)
   return { desde: new Date(Date.UTC(a, mm - 1, 1, 6)), hasta: new Date(Date.UTC(a, mm, 1, 6)) }; };
 const nombreMes = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
-const ORIGEN: Record<string, string> = { cabina: 'Cabina', qr: 'QR + huella', manual: 'Manual', cambio_turno: 'Cambio de turno', cierre: 'Cerró sesión', automatico: 'Cierre automático' };
+const ORIGEN: Record<string, string> = { cabina: 'Cabina', qr: 'QR + huella', manual: 'Manual', cambio_turno: 'Cambio de turno', cierre: 'Cerró sesión', automatico: 'Sin salida (cierre automático)' };
+interface EstadoMes { mes: string; cerrado: boolean; cerrado_por: string | null; cerrado_en: string | null; reabierto_por: string | null; motivo_reapertura: string | null; abiertas: number; por_validar: number; sin_salida: number; minutos_validados: number }
 
 export async function vistaAsistencia(c: Ctx) {
   const yo = c.yo(); const comandante = yo.rol === 'admin' || yo.rol === 'coordinador' || yo.super; const admin = yo.rol === 'admin' || yo.super;
@@ -316,11 +322,12 @@ export async function vistaAsistencia(c: Ctx) {
     ${tablaGuardias(mias, false)}</section>`;
 
   if (comandante && res) {
-    const alertas = res.personas.filter((p) => p.mas_larga > 24 * 60 || p.por_validar);
+    const alertas = res.personas.filter((p) => p.mas_larga > 24 * 60 || p.por_validar || p.sin_salida);
     html += `<section class="tarjeta"><div class="fila-tit"><h3>Horas de servicio · ${esc(nombreMes(mesSel))}</h3>
         <span class="acciones-fila"><button class="btn chico" id="as-manual">Registro manual</button><button class="btn chico" id="as-xls">Excel</button></span></div>
       ${alertas.length ? `<ul class="alerta-txt as-alertas">${alertas.map((p) => `<li><b>${esc(p.nombre)}:</b> ${[
-          p.por_validar ? `${p.por_validar} ${p.por_validar === 1 ? 'guardia por validar' : 'guardias por validar'}` : '',
+          p.por_validar ? `${p.por_validar} ${p.por_validar === 1 ? 'guardia por revisar' : 'guardias por revisar'}` : '',
+          p.sin_salida ? `${p.sin_salida} sin salida (0 h)` : '',
           p.mas_larga > 1440 ? `una guardia de ${hm(p.mas_larga)} seguidas (revisar fatiga)` : ''].filter(Boolean).join('; ')}</li>`).join('')}</ul>` : ''}
       <div class="tabla-caja"><table class="tabla as-tabla"><thead><tr><th>Persona</th><th>Horas</th><th>Guardias</th><th>Más larga</th><th>Por validar</th><th>Ahora</th><th>Huella</th><th></th></tr></thead><tbody>
       ${res.personas.map((p) => `<tr><td><b>${esc(p.nombre)}</b></td><td class="num">${horasDec(p.minutos)}</td><td class="num">${p.guardias}</td>
@@ -328,8 +335,9 @@ export async function vistaAsistencia(c: Ctx) {
         <td>${p.abierta ? '<em class="as-ok">En guardia</em>' : ''}</td><td>${p.huellas ? 'Sí' : '<span class="tenue">No</span>'}</td>
         <td><button class="btn chico" data-const="${esc(p.user_id)}" ${p.minutos ? '' : 'disabled'}>Constancia</button></td></tr>`).join('')}
       </tbody></table></div></section>
+    <section class="tarjeta" id="as-mes-caja"><p class="tenue">Cargando el estado del mes…</p></section>
     <section class="tarjeta"><div class="fila-tit"><h3>Guardias registradas</h3>
-        <label class="chica"><input type="checkbox" id="as-solo"> Sólo por validar</label></div>
+        <label class="chica"><input type="checkbox" id="as-solo"> Sólo por revisar</label></div>
       <div id="as-guardias">${tablaGuardias(res.guardias, true)}</div></section>`;
     html += `<section class="tarjeta"><h3>Huellas por aprobar</h3>
       ${pend.length ? `<ul class="as-lista">${pend.map((h) => `<li><span><b>${esc(h.nombre)}</b> · ${esc(h.equipo ?? 'Celular')} · ${fh(h.creada_en)}</span>
@@ -377,6 +385,7 @@ export async function vistaAsistencia(c: Ctx) {
 
   // --- comandante
   if (comandante && res) {
+    pintarMes(c, admin);
     $('as-solo')?.addEventListener('change', (ev) => {
       const solo = (ev.target as HTMLInputElement).checked;
       $('as-guardias').innerHTML = tablaGuardias(solo ? res.guardias.filter((g) => g.por_validar) : res.guardias, true); enlazarFilas();
@@ -453,14 +462,70 @@ export async function vistaAsistencia(c: Ctx) {
   }
 }
 
+// ---------------------------------------------------------------- mes: revisar, cerrar, reabrir y ajustes
+async function pintarMes(c: Ctx, admin: boolean) {
+  const caja = document.getElementById('as-mes-caja'); if (!caja) return;
+  const pMes = `${mesSel}-01`;
+  let m: EstadoMes;
+  try { m = await rpc<EstadoMes>('asistencia_mes_estado', { p_mes: pMes }); } catch (err) { caja.innerHTML = `<p class="error-txt">${esc(msj(err))}</p>`; return; }
+  const enCurso = mesSel >= new Date().toLocaleDateString('en-CA', { timeZone: ZONA }).slice(0, 7);
+  const pend = m.abiertas + m.por_validar;
+  caja.innerHTML = `<div class="fila-tit"><h3>Horas de ${esc(nombreMes(mesSel))}</h3><em class="${m.cerrado ? 'as-cerrado' : 'as-abierto'}">${m.cerrado ? 'Cerrado' : 'Abierto'}</em></div>
+    <ul class="as-mes-datos"><li><b>${horasDec(m.minutos_validados)}</b><span>horas validadas</span></li>
+      <li><b class="${m.por_validar ? 'alerta-txt' : ''}">${m.por_validar}</b><span>por revisar</span></li>
+      <li><b class="${m.sin_salida ? 'alerta-txt' : ''}">${m.sin_salida}</b><span>sin salida (0 h)</span></li>
+      <li><b>${m.abiertas}</b><span>en estación</span></li></ul>
+    ${m.cerrado ? `<p class="tenue chica">Cerrado por ${esc(m.cerrado_por ?? '—')} el ${fh(m.cerrado_en)}. Un mes cerrado no se puede editar.</p>`
+      : m.reabierto_por ? `<p class="tenue chica">Reabierto por ${esc(m.reabierto_por)}: «${esc(m.motivo_reapertura ?? '')}».</p>` : ''}
+    ${admin ? `<div class="acciones-fila">
+      ${m.cerrado ? '<button class="btn chico" id="mes-reabrir">Reabrir el mes</button>'
+        : enCurso ? '<span class="tenue chica">El mes se cierra cuando termine.</span>'
+        : `<button class="btn primario chico" id="mes-cerrar" ${pend ? 'disabled' : ''}>Revisar y cerrar el mes</button>${pend ? '<span class="tenue chica">Primero revisa los registros pendientes.</span>' : ''}`}
+      ${m.cerrado ? '' : '<button class="btn chico" id="mes-regla">Aplicar «Sin salida» a cierres estimados</button>'}
+      <button class="btn chico" id="mes-ajustes">Ajustes del pase de lista</button></div>` : ''}`;
+  document.getElementById('mes-cerrar')?.addEventListener('click', async () => {
+    if (!confirm(`¿Cerrar las horas de ${nombreMes(mesSel)}? Después ya no se podrán editar.`)) return;
+    try { await rpc('asistencia_cerrar_mes', { p_mes: pMes }); c.aviso('Mes cerrado.'); vistaAsistencia(c); } catch (err) { c.aviso(msj(err), true); }
+  });
+  document.getElementById('mes-reabrir')?.addEventListener('click', () => {
+    const { fondo, cerrar } = cajon(`Reabrir ${nombreMes(mesSel)}`, `<form class="bloque"><label>Motivo<input name="motivo" required minlength="5" placeholder="Ej. Falta capturar la guardia del 12"></label>
+      <p class="tenue chica">La reapertura queda registrada con tu nombre.</p><button class="btn primario">Reabrir</button></form>`);
+    fondo.querySelector('form')!.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const f = new FormData(ev.target as HTMLFormElement);
+      try { await rpc('asistencia_reabrir_mes', { p_mes: pMes, p_motivo: String(f.get('motivo')).trim() }); cerrar(); c.aviso('Mes reabierto.'); vistaAsistencia(c); } catch (err) { c.aviso(msj(err), true); }
+    });
+  });
+  document.getElementById('mes-regla')?.addEventListener('click', async () => {
+    try {
+      const v = await rpc<{ abiertas_vencidas: number; cerradas_con_estimacion: number }>('asistencia_aplicar_sin_salida', { p_mes: pMes, p_aplicar: false });
+      const n = v.abiertas_vencidas + v.cerradas_con_estimacion;
+      if (!n) { c.aviso('No hay registros que cambiar en este mes.'); return; }
+      if (!confirm(`Se marcarán ${n} registro(s) como «Sin salida» con 0 h:\n· ${v.abiertas_vencidas} entrada(s) abiertas de más de 14 h\n· ${v.cerradas_con_estimacion} guardia(s) que el sistema anterior cerró con una salida estimada\n\nDespués podrás corregir cada una con la hora real y un motivo. ¿Aplicar?`)) return;
+      await rpc('asistencia_aplicar_sin_salida', { p_mes: pMes, p_aplicar: true }); c.aviso(`${n} registro(s) marcados como «Sin salida».`); vistaAsistencia(c);
+    } catch (err) { c.aviso(msj(err), true); }
+  });
+  document.getElementById('mes-ajustes')?.addEventListener('click', async () => {
+    const a = await rpc<{ horas_cierre: number; minutos_rescaneo: number; radio_m: number }>('asistencia_ajustes_leer').catch(() => null);
+    const { fondo, cerrar } = cajon('Ajustes del pase de lista', `<form class="bloque">
+      <label>Cerrar como «Sin salida» después de (horas)<input name="h" type="number" min="4" max="24" required value="${a?.horas_cierre ?? 14}"></label>
+      <label>No registrar un segundo escaneo antes de (minutos)<input name="m" type="number" min="1" max="60" required value="${a?.minutos_rescaneo ?? 10}"></label>
+      <label>Distancia máxima a la estación (metros)<input name="r" type="number" min="50" max="2000" step="10" required value="${a?.radio_m ?? 200}"></label>
+      <button class="btn primario">Guardar</button></form>`);
+    fondo.querySelector('form')!.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const f = new FormData(ev.target as HTMLFormElement);
+      try { await rpc('asistencia_ajustes_guardar', { p_horas: +f.get('h')!, p_minutos: +f.get('m')!, p_radio: +f.get('r')! }); cerrar(); c.aviso('Ajustes guardados.'); } catch (err) { c.aviso(msj(err), true); }
+    });
+  });
+}
+
 function tablaGuardias(gs: Guardia[], conAcciones: boolean) {
   if (!gs.length) return '<p class="tenue">No hay guardias en este periodo.</p>';
   return `<div class="tabla-caja"><table class="tabla as-tabla"><thead><tr>${conAcciones ? '<th>Persona</th>' : ''}<th>Entrada</th><th>Salida</th><th>Duración</th><th>Registro</th><th></th></tr></thead><tbody>
     ${gs.map((g) => `<tr class="${g.por_validar ? 'as-pv' : ''}">${conAcciones ? `<td><b>${esc(g.nombre)}</b></td>` : ''}
-      <td class="nw">${fh(g.entrada)}</td><td class="nw">${g.salida ? fh(g.salida) : '<em class="as-ok">En curso</em>'}</td><td class="num">${hm(g.minutos)}</td>
+      <td class="nw">${fh(g.entrada)}</td><td class="nw">${g.sin_salida ? '<em class="as-sin">Sin salida</em>' : g.salida ? fh(g.salida) : '<em class="as-ok">En estación</em>'}</td><td class="num">${g.sin_salida || !g.salida ? '0 h' : hm(g.minutos)}${g.salida && !g.sin_salida && g.por_validar && new Date(g.salida).getTime() - new Date(g.entrada).getTime() > 864e5 ? '<br><span class="alerta-txt chica">no suma: más de 24 h</span>' : ''}</td>
       <td class="chica">${esc(ORIGEN[g.origen_entrada] ?? g.origen_entrada)}${g.origen_salida ? ` → ${esc(ORIGEN[g.origen_salida] ?? g.origen_salida)}` : ''}${g.equipo ? ` · ${esc(g.equipo)}` : ''}
         ${g.por_validar ? '<br><em class="as-pend">Por validar</em>' : ''}${g.nota ? `<br><span class="tenue">${esc(g.nota)}</span>` : ''}${g.corregido_por ? `<br><span class="tenue">Corregida por ${esc(g.corregido_por)}</span>` : ''}</td>
-      <td class="nw">${conAcciones ? `${g.por_validar ? `<button class="btn chico" data-validar="${g.id}">Validar</button> ` : ''}<button class="btn chico" data-corregir="${g.id}">Corregir</button> <button class="btn chico" data-historial="${g.id}" aria-label="Historial">Historial</button>` : ''}</td></tr>`).join('')}
+      <td class="nw">${conAcciones ? `${g.por_validar && !g.sin_salida ? `<button class="btn chico" data-validar="${g.id}">Validar</button> ` : ''}<button class="btn chico" data-corregir="${g.id}">Corregir</button> <button class="btn chico" data-historial="${g.id}" aria-label="Historial">Historial</button>` : ''}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
 
@@ -471,9 +536,9 @@ const deLocal = (v: string) => v ? new Date(`${v}:00-06:00`).toISOString() : nul
 function corregir(c: Ctx, g: Guardia, listo: () => void) {
   const { fondo, cerrar } = cajon(`Corregir guardia · ${g.nombre ?? ''}`, `<form class="bloque" id="f-corr">
     <label>Entrada<input type="datetime-local" name="entrada" required value="${aLocal(g.entrada)}"></label>
-    <label>Salida (vacío = sigue en guardia)<input type="datetime-local" name="salida" value="${aLocal(g.salida)}"></label>
+    <label>Salida<input type="datetime-local" name="salida" required value="${g.sin_salida ? '' : aLocal(g.salida)}"></label>
     <label>Motivo de la corrección<input name="motivo" required minlength="5" placeholder="Ej. Salió a las 08:00, confirmado por el jefe de guardia"></label>
-    <p class="tenue chica">El cambio queda en el historial con tu nombre.</p><button class="btn primario">Guardar corrección</button></form>`);
+    <p class="tenue chica">Hora y motivo son obligatorios. El cambio queda en la bitácora con tu nombre, la hora y los datos de antes y después. Si la guardia pasa de 24 h, no suma hasta que se valide.</p><button class="btn primario">Guardar corrección</button></form>`);
   fondo.querySelector('form')!.addEventListener('submit', async (ev) => {
     ev.preventDefault(); const f = new FormData(ev.target as HTMLFormElement);
     try { await rpc('asistencia_corregir', { p_id: g.id, p_entrada: deLocal(String(f.get('entrada'))), p_salida: deLocal(String(f.get('salida') ?? '')), p_motivo: String(f.get('motivo')).trim() });

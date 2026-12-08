@@ -191,3 +191,11 @@ body.modo-qr { background: #F4F5F7; }
 .encuesta-det { margin: 10px 0; }
 html.oscuro .cm { background: #2A2D33; } html.oscuro .cm-ciudadano { background: #3A3220; } html.oscuro .cm small { color: #A9AEB6; }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Asistencia: estados y mes */
+.as-sin { font-style: normal; font-weight: 700; color: #C8102E; }
+.as-cerrado, .as-abierto { font-style: normal; font-weight: 600; font-size: 13px; padding: 3px 10px; border-radius: 4px; }
+.as-cerrado { background: #1C1F24; color: #fff; } .as-abierto { background: #E7F3EC; color: #1E7A46; }
+.as-mes-datos { list-style: none; margin: 10px 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.as-mes-datos li { display: flex; flex-direction: column; } .as-mes-datos b { font-size: 24px; } .as-mes-datos span { font-size: 13px; color: #5C6168; }
+@media (max-width: 560px) { .as-mes-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
