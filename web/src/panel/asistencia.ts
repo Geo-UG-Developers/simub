@@ -53,6 +53,8 @@ const ERR: Record<string, string> = {
   huella_desconocida: 'Esa huella no está aprobada en tu cuenta.',
   reto_vencido: 'Tardó demasiado. Inténtalo de nuevo.',
   ya_registrada: 'Esa huella ya estaba registrada.',
+  guardar: 'El servidor no pudo guardar la huella. Inténtalo otra vez en un momento.',
+  sesion: 'Tu sesión se cerró. Vuelve a entrar al panel.',
   maximo: 'Ya tienes una huella registrada. Si cambiaste de celular, pide al administrador que la restablezca.',
   equipo_no_registrado: 'Esta computadora no está registrada como equipo de cabina.',
   sin_permiso: 'Tu cuenta no tiene permiso para esto.',
@@ -71,6 +73,21 @@ const ERR: Record<string, string> = {
   lejos: 'Estás lejos de la estación.',
   sin_salida: 'Una guardia «Sin salida» no se valida: corrígela con la hora real de salida y el motivo.',
 };
+/** Traduce los errores de la huella (WebAuthn) por su nombre o código, no por el texto en inglés del navegador. */
+export function errorHuella(err: unknown, registro = false): string {
+  const e = err as { name?: string; code?: string; message?: string } | null;
+  const n = `${e?.name ?? ''} ${e?.code ?? ''} ${e?.message ?? ''}`;
+  if (/PREVIOUSLY_REGISTERED|InvalidStateError|previously registered/i.test(n)) return 'Este celular ya tiene registrada una huella para SIMUB. Si no te deja pasar lista, pide al administrador que restablezca tu huella y regístrala de nuevo.';
+  if (/CEREMONY_ABORTED|AbortError/i.test(n)) return registro ? 'Se canceló el registro de la huella.' : 'Se canceló la confirmación con huella.';
+  if (/MISSING_USER_VERIFICATION|MISSING_DISCOVERABLE|NO_SUPPORTED_PUBKEY|NotSupportedError/i.test(n))
+    return 'Este teléfono no permite usar la huella aquí. Activa el bloqueo de pantalla con huella, cara o PIN y usa Chrome (Android) o Safari (iPhone) actualizados.';
+  if (/INVALID_DOMAIN|INVALID_RP_ID|SecurityError/i.test(n)) return 'El navegador no permitió usar la huella en esta página. Ábrela desde app.simubgto.com.mx (no desde una vista previa ni otra app).';
+  if (/NotAllowedError|not allowed|timed out/i.test(n))
+    return registro ? 'El teléfono no completó el registro (se canceló o pasó el tiempo). Revisa que tengas bloqueo de pantalla con huella o PIN y, en Android, que el Administrador de contraseñas de Google esté activo. Inténtalo otra vez.'
+      : 'No se confirmó la huella (se canceló o pasó el tiempo). Inténtalo otra vez.';
+  const t = msj(err);
+  return t.startsWith('No se pudo completar') ? `${t} (detalle: ${String(e?.code || e?.name || e?.message || 'desconocido').slice(0, 60)})` : t;
+}
 export const msj = (e: unknown) => { const t = e instanceof Error ? e.message : String(e); const k = Object.keys(ERR).find((x) => t.includes(x)); return k ? ERR[k] : 'No se pudo completar. Revisa el internet e inténtalo otra vez.'; };
 
 // ---------------------------------------------------------------- diálogo sencillo (cajón del panel)
@@ -147,7 +164,7 @@ export function marcarConQr(c: Ctx, codigo: string, alTerminar: () => void) {
         : r.estado === 'descartada' ? 'Entrada y salida en menos de un minuto: no se guardó.' : 'Listo.');
     } catch (err) {
       const t = err instanceof Error ? err.message : '';
-      c.aviso(/NotAllowed|cancel|abort/i.test(t) ? 'Se canceló la confirmación con huella.' : msj(err), true);
+      c.aviso(errorHuella(err), true);
     }
   };
   conHuella('Confirmar con tu huella', 'Revisando tu guardia…', 'Confirmar con mi huella', preparar, ejecutar, alTerminar);
@@ -217,8 +234,7 @@ function registrarHuella(c: Ctx, alTerminar: () => void) {
         await funcion('huella', { accion: 'registro', respuesta, equipo });
         c.aviso('Huella registrada. Ya puedes pasar lista con ella.');
       } catch (err) {
-        const t = err instanceof Error ? err.message : '';
-        c.aviso(/NotAllowed|cancel|abort/i.test(t) ? 'Se canceló el registro de la huella.' : /InvalidState|excluded/i.test(t) ? ERR.ya_registrada : msj(err), true);
+        c.aviso(errorHuella(err, true), true);
       }
     }, alTerminar);
 }
@@ -247,7 +263,7 @@ export async function vistaQr(c: Ctx) {
     try {
       const r = await rpc<{ codigo: string; vence: string }>('asistencia_qr', { p_token: tokenCabina() });
       vence = new Date(r.vence).getTime();
-      const url = `${location.origin}${BASE}panel.html#entrada/${r.codigo}`;
+      const url = `${location.origin}${BASE}panel#entrada/${r.codigo}`;
       const el = document.getElementById('qr-img'); if (el) el.innerHTML = await toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1C1F24', light: '#FFFFFF' } });
     } catch (err) { const el = document.getElementById('qr-img'); if (el) el.innerHTML = `<p class="error-txt">${esc(msj(err))}</p>`; vence = Date.now() + 10000; }
   };
@@ -488,11 +504,11 @@ export async function vistaAsistencia(c: Ctx) {
           $('cod-res').innerHTML = `<div class="bloque as-codigo"><p class="tenue">Entrégalo en persona. Sólo se muestra esta vez.</p>
             <p class="as-codigo-txt">${esc(r.codigo)}</p>
             <p>Correo: <b>${esc(r.correo)}</b><br>Vence: ${fh(r.vence)}</p>
-            <p class="tenue chica">La persona entra a ${esc(location.origin + BASE)}panel.html › «Crear mi cuenta», escribe su correo, este código y su contraseña.</p>
+            <p class="tenue chica">La persona entra a ${esc(location.origin + BASE)}panel › «Crear mi cuenta», escribe su correo, este código y su contraseña.</p>
             <button class="btn" id="cod-copiar">Copiar instrucciones</button></div>`;
           (ev.target as HTMLFormElement).remove();
           $('cod-copiar').addEventListener('click', () => navigator.clipboard.writeText(
-            `Crea tu cuenta del panel SIMUB en ${location.origin}${BASE}panel.html › «Crear mi cuenta».\nCorreo: ${r.correo}\nCódigo: ${r.codigo} (vence ${fh(r.vence)})`).then(() => c.aviso('Copiado.')));
+            `Crea tu cuenta del panel SIMUB en ${location.origin}${BASE}panel › «Crear mi cuenta».\nCorreo: ${r.correo}\nCódigo: ${r.codigo} (vence ${fh(r.vence)})`).then(() => c.aviso('Copiado.')));
         } catch (err) { c.aviso(msj(err), true); cerrar(); }
       });
       fondo.querySelector('[data-x]')!.addEventListener('click', recargar);

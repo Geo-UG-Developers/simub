@@ -297,8 +297,8 @@ export async function entrarConHuella(usuario: string): Promise<{ ok: true } | {
     if (error) ({ error } = await dbp.auth.verifyOtp({ token_hash: j.token_hash, type: 'email' }));
     return error ? { ok: false, mensaje: 'No se pudo abrir la sesión. Entra con tu contraseña.' } : { ok: true };
   } catch (e) {
-    const t = e instanceof Error ? `${e.name} ${e.message}` : '';
-    return { ok: false, mensaje: /NotAllowed|cancel|abort/i.test(t) ? 'Se canceló la huella.'
+    const t = e instanceof Error ? `${e.name} ${(e as { code?: string }).code ?? ''} ${e.message}` : '';
+    return { ok: false, mensaje: /NotAllowed|not allowed|CEREMONY_ABORTED|AbortError/i.test(t) ? 'No se confirmó la huella (se canceló o pasó el tiempo).'
       : /suspendida/.test(t) ? 'Tu cuenta está suspendida. Habla con el administrador.'
       : /huella_desconocida/.test(t) ? 'Esa huella no está registrada en ninguna cuenta. Entra con tu contraseña y regístrala.'
       : /demasiadas/.test(t) ? 'Demasiados intentos. Espera 15 minutos.'

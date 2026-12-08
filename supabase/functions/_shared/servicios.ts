@@ -7,7 +7,7 @@ export const db = createClient(
   { auth: { persistSession: false } },
 );
 
-export const PANEL_URL = 'https://app.simubgto.com.mx/panel.html';
+export const PANEL_URL = 'https://app.simubgto.com.mx/panel';
 const TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
 const API = `https://api.telegram.org/bot${TOKEN}`;
 

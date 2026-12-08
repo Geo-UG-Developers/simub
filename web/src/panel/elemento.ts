@@ -4,7 +4,7 @@
 //    ENTRADA o SALIDA (10 min entre escaneos, 14 h máximo, 200 m de la estación).
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { rpc } from './datos';
-import { funcion, hm, msj } from './asistencia';
+import { errorHuella, funcion, hm, msj } from './asistencia';
 
 const BASE = import.meta.env.BASE_URL;
 const ZONA = 'America/Mexico_City';
@@ -128,8 +128,7 @@ export function registrarHuella(alTerminar: () => void) {
         await funcion('huella', { accion: 'registro', respuesta, equipo });
         aviso('Huella registrada. Ya puedes pasar lista.'); cerrar();
       } catch (err) {
-        const t = err instanceof Error ? err.message : '';
-        m.className = 'error-txt'; m.textContent = /NotAllowed|cancel|abort/i.test(t) ? 'Se canceló el registro.' : /InvalidState|excluded/i.test(t) ? 'Esa huella ya estaba registrada.' : msj(err);
+        m.className = 'error-txt'; m.textContent = errorHuella(err, true);
         ok.disabled = false; ok.textContent = 'Intentar de nuevo';
       }
     }, { once: false });
@@ -176,8 +175,7 @@ export async function pantallaPase(raiz: HTMLElement, estacion: string, volver: 
       const r = await funcion('huella', { accion: 'pase', estacion, respuesta, lat: pos.coords.latitude, lon: pos.coords.longitude, precision: pos.coords.accuracy }) as unknown as Resultado;
       resultado(caja, r, volver);
     } catch (err) {
-      const t = err instanceof Error ? err.message : '';
-      gps.className = 'el-gps error'; gps.textContent = /NotAllowed|cancel|abort/i.test(t) ? 'Se canceló la confirmación con huella.' : msj(err);
+      gps.className = 'el-gps error'; gps.textContent = errorHuella(err);
       b.textContent = 'Intentar de nuevo'; b.disabled = true;
       funcion('huella', { accion: 'uso_opciones' }).then((x) => { op = x.opciones as OpUso; b.disabled = false; b.innerHTML = `${IC.huella} Pasar lista con mi huella`; }).catch(() => {});
     }

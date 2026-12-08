@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
       const equipo = String(b.equipo ?? '').slice(0, 40) || null;
       // La cuenta ya la creó el Admin. con un código entregado en persona: la huella queda activa de inmediato.
       const { error } = await db.from('passkeys').insert({ user_id: u.id, ...h, equipo, aprobada: true, aprobada_por: 'automática (cuenta verificada)' });
-      if (error) return json({ error: /duplicate|unique/i.test(error.message) ? 'ya_registrada' : 'guardar' }, 409);
+      if (error) { console.error('huella-guardar', error.message); return json({ error: /duplicate|unique/i.test(error.message) ? 'ya_registrada' : 'guardar' }, 409); }
       await db.from('auditoria').insert({ user_id: u.id, quien: m.nombre, accion: 'huella_registrada', tabla: 'passkeys', registro: u.id, detalle: { equipo } });
       const { data: admins } = await db.rpc('admins_telegram');
       for (const chat of (admins as number[] | null) ?? []) {

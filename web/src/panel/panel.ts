@@ -143,8 +143,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // ---------------------------------------------------------------- acceso
 const activarVerClave = () => activarClaves(raiz);
+// Dirección limpia: /panel en lugar de /panel.html (GitHub Pages sirve las dos).
+if (/\/panel\.html$/.test(location.pathname)) history.replaceState(null, '', location.pathname.replace(/\.html$/, '') + location.search + location.hash);
 const URL_PANEL = location.origin + location.pathname;
-// Llegó escaneando el QR impreso de la estación (…/guardia/?e=SIMUB-01 → panel.html?pase=SIMUB-01).
+// Llegó escaneando el QR impreso de la estación (…/guardia/?e=SIMUB-01 → /panel?pase=SIMUB-01).
 const PASE = 'simub-pase';
 {
   const e = new URLSearchParams(location.search).get('pase');
