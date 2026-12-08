@@ -8,8 +8,9 @@ export const dbp = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'simub-panel' },
 });
 
-export type Rol = 'admin' | 'coordinador' | 'guardia' | 'campo';
-export interface Yo { rol: Rol; nombre: string; cargo: string | null; super: boolean; alertas_vinculado: boolean; unidad?: string | null; cambiar_clave?: boolean }
+export type Rol = 'admin' | 'coordinador' | 'guardia' | 'campo' | 'elemento';
+export interface Yo { rol: Rol; nombre: string; cargo: string | null; super: boolean; alertas_vinculado: boolean; unidad?: string | null; cambiar_clave?: boolean;
+  suspendida?: boolean; tipos?: string[]; permisos?: string[] | null; numero?: string | null; guardia?: string | null; huella?: boolean }
 export interface Reporte {
   id: string; folio: string; tipo: Tipo; estado: Estado; lat: number; lon: number; referencia: string | null;
   detalles: { resumen?: string[] }; creado_en: string; actualizado_en: string; escalado: boolean; num_fotos: number;
@@ -197,7 +198,7 @@ export async function urlsEvidencias(rutas: string[]): Promise<string[]> {
 }
 
 // ---------------------------------------------------------------- acceso con límite de intentos (función «acceso»)
-export type ResultadoAcceso = { ok: true; user_id: string } | { ok: false; error: 'credenciales' | 'bloqueado' | 'red' | 'servidor' | 'demasiadas' | 'captcha'; restantes?: number };
+export type ResultadoAcceso = { ok: true; user_id: string } | { ok: false; error: 'credenciales' | 'bloqueado' | 'red' | 'servidor' | 'demasiadas' | 'captcha' | 'suspendida'; restantes?: number };
 /** Entra con correo y contraseña pasando por el servidor (5 intentos fallidos → bloqueo de 30 min y aviso al Admin. Maestro; 20 intentos por conexión en 15 min). */
 export async function entrar(email: string, clave: string, cliente = dbp): Promise<ResultadoAcceso> {
   const captcha = await tokenCaptcha();
@@ -205,12 +206,13 @@ export async function entrar(email: string, clave: string, cliente = dbp): Promi
   try {
     r = await fetch(`${SUPABASE_URL}/functions/v1/acceso`, { method: 'POST',
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), password: clave, captcha }) });
+      body: JSON.stringify({ usuario: email.trim(), password: clave, captcha }) });
   } catch { return { ok: false, error: 'red' }; }
   const j = await r.json().catch(() => ({}));
   if (r.status === 423) return { ok: false, error: 'bloqueado' };
   if (r.status === 429) return { ok: false, error: 'demasiadas' };
   if (j.error === 'captcha') return { ok: false, error: 'captcha' };
+  if (j.error === 'suspendida') return { ok: false, error: 'suspendida' };
   if (r.status === 401) return { ok: false, error: 'credenciales', restantes: j.restantes };
   if (!r.ok || !j.sesion?.access_token) return { ok: false, error: 'servidor' };
   const { data, error } = await cliente.auth.setSession({ access_token: j.sesion.access_token, refresh_token: j.sesion.refresh_token });
@@ -222,21 +224,22 @@ export async function crearCuenta(email: string, codigo: string, clave: string):
   try {
     r = await fetch(`${SUPABASE_URL}/functions/v1/alta`, { method: 'POST',
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ email, codigo, password: clave }) });
+      body: JSON.stringify({ usuario: email, codigo, password: clave }) });
   } catch { return { ok: false, mensaje: 'Sin conexión. Revisa el internet.' }; }
   const j = await r.json().catch(() => ({}));
   if (r.ok && j.ok) return { ok: true };
   const M: Record<string, string> = {
-    no_coincide: 'El correo y el código no coinciden, o el código ya venció. Revisa los dos o pide un código nuevo al Admin. Maestro.',
-    ya_existe: 'Ese correo ya tiene cuenta. Entra con tu contraseña o pide ayuda al Admin. Maestro.',
+    no_coincide: 'El usuario y el código no coinciden, o el código ya venció. Revisa los dos o pide un código nuevo al Admin. Maestro.',
+    ya_existe: 'Ya tienes cuenta. Entra con tu contraseña o pide ayuda al Admin. Maestro.',
     clave: 'La contraseña debe tener al menos 10 caracteres.',
-    datos: 'Revisa el correo y el código (formato XXXXX-XXXXX).',
+    datos: 'Revisa tu número de elemento (o correo) y el código (formato XXXXX-XXXXX).',
   };
   return { ok: false, mensaje: r.status === 429 ? 'Demasiados intentos desde esta conexión. Espera 15 minutos.' : M[j.error] ?? 'No se pudo crear la cuenta. Intenta de nuevo.' };
 }
 export const textoAcceso = (r: ResultadoAcceso) => r.ok ? '' : r.error === 'bloqueado'
   ? 'Cuenta bloqueada 30 minutos por 5 intentos fallidos. Se avisó al Admin. Maestro; él puede desbloquearla en Ajustes.'
-  : r.error === 'credenciales' ? `Correo o contraseña incorrectos.${r.restantes != null ? ` Quedan ${r.restantes} intento(s) antes del bloqueo.` : ''}`
+  : r.error === 'suspendida' ? 'Tu cuenta está suspendida. Habla con el administrador.'
+  : r.error === 'credenciales' ? `Usuario o contraseña incorrectos.${r.restantes != null ? ` Quedan ${r.restantes} intento(s) antes del bloqueo.` : ''}`
   : r.error === 'captcha' ? 'No se pudo comprobar que eres una persona (captcha). Recarga la página e intenta de nuevo.'
   : r.error === 'demasiadas' ? 'Demasiados intentos desde esta conexión. Espera 15 minutos.'
   : r.error === 'red' ? 'Sin conexión. Revisa el internet.' : 'No se pudo verificar. Intenta de nuevo.';
@@ -273,3 +276,46 @@ export interface MiembroGrupo { id: number; nombre: string; corto: string; telef
 export const miembrosGrupos = () => rpc<{ alertas: MiembroGrupo[]; interno: MiembroGrupo[] }>('panel_miembros_grupos');
 export const invitarGrupo = (grupo: 'alertas' | 'interno', personas: number[]) =>
   accion({ accion: 'invitar', grupo, personas }) as unknown as Promise<{ resultado: { nombre: string; enlace: string | null; enviado: boolean; telefono: string | null }[] }>;
+
+// ---------------------------------------------------------------- entrar con huella (sin contraseña)
+/** El teléfono firma con su huella; el servidor revisa que la cuenta esté activa y abre la sesión. */
+export async function entrarConHuella(usuario: string): Promise<{ ok: true } | { ok: false; mensaje: string }> {
+  const { browserSupportsWebAuthn, startAuthentication } = await import('@simplewebauthn/browser');
+  if (!browserSupportsWebAuthn()) return { ok: false, mensaje: 'Este navegador no permite usar la huella. Usa Chrome (Android) o Safari (iPhone).' };
+  const llamar = async (cuerpo: Record<string, unknown>) => {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/huella`, { method: 'POST',
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 429 ? 'demasiadas' : j.error ?? 'servidor');
+    return j;
+  };
+  try {
+    const o = await llamar({ accion: 'acceso_opciones', usuario });
+    const respuesta = await startAuthentication({ optionsJSON: o.opciones });
+    const j = await llamar({ accion: 'acceso', id: o.id, respuesta });
+    let { error } = await dbp.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' });
+    if (error) ({ error } = await dbp.auth.verifyOtp({ token_hash: j.token_hash, type: 'email' }));
+    return error ? { ok: false, mensaje: 'No se pudo abrir la sesión. Entra con tu contraseña.' } : { ok: true };
+  } catch (e) {
+    const t = e instanceof Error ? `${e.name} ${e.message}` : '';
+    return { ok: false, mensaje: /NotAllowed|cancel|abort/i.test(t) ? 'Se canceló la huella.'
+      : /suspendida/.test(t) ? 'Tu cuenta está suspendida. Habla con el administrador.'
+      : /huella_desconocida/.test(t) ? 'Esa huella no está registrada en ninguna cuenta. Entra con tu contraseña y regístrala.'
+      : /demasiadas/.test(t) ? 'Demasiados intentos. Espera 15 minutos.'
+      : 'No se pudo entrar con huella. Entra con tu número y contraseña.' };
+  }
+}
+
+// ---------------------------------------------------------------- Personal y cuentas (Admin. Maestro)
+export interface CuentaPersonal {
+  personal_id: number; numero: string | null; nombre: string; celular: string | null; guardia: string | null; cargo: string | null;
+  tipos: string[]; user_id: string | null; rol: Rol | null; superusuario: boolean; permisos: string[] | null; permisos_base: string[];
+  huella: boolean; suspendida: boolean; codigo_vence: string | null; ultimo_acceso: string | null;
+}
+export const cuentasPersonal = () => rpc<CuentaPersonal[]>('cuentas_personal');
+export const cuentaGuardar = (id: number | null, d: { numero: string; nombre: string; celular: string; guardia: string; tipos: string[] }) =>
+  rpc<{ personal_id: number; tiene_cuenta: boolean }>('cuenta_guardar', { p_personal: id, p_numero: d.numero, p_nombre: d.nombre, p_celular: d.celular, p_guardia: d.guardia, p_tipos: d.tipos });
+export const cuentaCodigo = (id: number) => rpc<{ codigo: string; vence: string; usuario: string; nombre: string }>('cuenta_codigo', { p_personal: id });
+export const cuentaSuspender = (user: string, si: boolean) => rpc('cuenta_suspender', { p_user: user, p_suspender: si });
+export const cuentaPermisos = (user: string, permisos: string[] | null) => rpc('cuenta_permisos', { p_user: user, p_permisos: permisos });
+export const huellaRestablecer = (user: string) => rpc('huella_restablecer', { p_user: user });

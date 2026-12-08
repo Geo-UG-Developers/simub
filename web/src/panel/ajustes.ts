@@ -4,18 +4,27 @@ import { I } from '../iconos';
 import {
   accion, actualizar, borrarCuenta, borrarPersona, codigos, cuentas, dbp, desbloquearAcceso, guardarConfig, guardarCuenta, insertar, invitarGrupo,
   miembrosGrupos, oficiales, tabla, type Cuenta, type MiembroGrupo, type Oficial,
+  cuentaCodigo, cuentaGuardar, cuentaPermisos, cuentasPersonal, cuentaSuspender, huellaRestablecer, type CuentaPersonal,
 } from './datos';
+import { imprimirCartel } from './elemento';
 import { activarImportar, tarjetaImportar, type Ctx } from './mando';
 import { activarRespaldo, tarjetaRespaldo } from './control';
 
 const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const fecha = (f: string) => new Date(f).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-export const ROL_CUENTA: Record<string, string> = { admin: 'Admin. Maestro', coordinador: 'Admin (coordinación)', guardia: 'Cabinero', campo: 'Campo (celular de unidad)' };
+export const ROL_CUENTA: Record<string, string> = { admin: 'Admin. Maestro', coordinador: 'Admin (coordinación)', guardia: 'Cabinero', campo: 'Campo (celular de unidad)', elemento: 'Elemento' };
+const TIPOS: [string, string][] = [['elemento', 'Elemento'], ['cabinero', 'Cabinero'], ['coordinador', 'Admin.'], ['admin', 'Admin. Maestro']];
+const TIPO_TXT = Object.fromEntries(TIPOS);
+// Secciones del menú del panel que se pueden delegar por cuenta.
+const SECC_MENU: [string, string][] = [['mando', 'Centro de mando'], ['captura', 'Generar servicio'], ['guardia', 'Tablero de guardia'], ['reportes', 'Reportes de la app'],
+  ['servicios', 'Servicios y partes'], ['unidades', 'Unidades y equipo'], ['mapa', 'Mapa operativo'], ['forestal', 'Incendios'], ['herramientas', 'Herramientas'],
+  ['agenda', 'Revisiones'], ['asistencia', 'Asistencia'], ['informe', 'Informes'], ['capacitacion', 'Capacitación'], ['voluntarios', 'Voluntariado'], ['control', 'Control interno']];
 interface Persona { id: number; nombre: string; cargo: string | null; activo: boolean; nombre_corto: string | null; telefono: string | null; email: string | null; comunicacion_interna: boolean; reportes_app: boolean }
 const ROL_CHAT: Record<string, string> = { alertas: 'Reportes de la app (alertas)', interno: 'Comunicación interna', comunicacion: 'Comunicación (noticias y donativos)', respaldo: 'Respaldo (si nadie contesta en 10 min)' };
 
 type Seccion = { id: string; txt: string; desc: string; grupo: string; ic: (n: number) => string; solo_super?: boolean };
 const SECCIONES: Seccion[] = [
+  { id: 'elementos', txt: 'Personal y cuentas', desc: 'Elementos, tipos, huella, permisos', grupo: 'Personas', ic: I.mano },
   { id: 'cuentas', txt: 'Cuentas del panel', desc: 'Usuarios, roles, contraseñas, bloqueos', grupo: 'Personas', ic: I.escudo },
   { id: 'personal', txt: 'Oficiales y personal', desc: 'Teléfonos, grupos, enlace del bot', grupo: 'Personas', ic: I.lista },
   { id: 'grupos', txt: 'Grupos de Telegram', desc: 'Vincular grupos e invitar al personal', grupo: 'Personas', ic: I.campana },
@@ -29,8 +38,8 @@ const SECCIONES: Seccion[] = [
   { id: 'produccion', txt: 'Preparar producción', desc: 'Solo desarrollador', grupo: 'Desarrollador', ic: I.escudo, solo_super: true },
 ];
 
-let actual = 'cuentas';
-let filtroPer = 'todos', buscaPer = '', buscaCta = '';
+let actual = 'elementos';
+let filtroPer = 'todos', buscaPer = '', buscaCta = '', buscaEl = '', filtroEl = 'todos';
 
 export async function vistaAjustes(c: Ctx, sec?: string) {
   const yo = c.yo();
@@ -108,6 +117,99 @@ const telVisible = (t: string | null | undefined) => { const [l, n] = separarTel
 // ---------------------------------------------------------------- secciones
 type Pintor = (c: Ctx, cont: HTMLElement, refrescar: () => void) => Promise<void>;
 const PINTORES: Record<string, Pintor> = {
+  // ---------------- Personal y cuentas (elementos, cabineros; tipos múltiples, huella, permisos)
+  async elementos(c, cont, refrescar) {
+    const lista = await cuentasPersonal();
+    const q = buscaEl.toLowerCase();
+    const FIL: [string, string, (x: CuentaPersonal) => boolean][] = [
+      ['todos', 'Todos', () => true], ['elemento', 'Elementos', (x) => x.tipos.includes('elemento')], ['cabinero', 'Cabineros', (x) => x.tipos.includes('cabinero')],
+      ['huella', 'Huella pendiente', (x) => !x.huella], ['sin', 'Sin activar', (x) => !x.user_id], ['susp', 'Suspendidas', (x) => x.suspendida]];
+    const f = FIL.find(([k]) => k === filtroEl) ?? FIL[0];
+    const vis = lista.filter((x) => f[2](x) && (!q || `${x.numero ?? ''} ${x.nombre} ${x.guardia ?? ''}`.toLowerCase().includes(q)));
+    const estado = (x: CuentaPersonal) => x.suspendida ? '<em class="pill p-rojo">Suspendida</em>' : x.user_id ? '<em class="pill p-verde">Activa</em>'
+      : x.codigo_vence ? '<em class="pill p-dorado">Código entregado</em>' : '<em class="pill p-gris">Sin activar</em>';
+    cont.innerHTML = `<section class="tarjeta"><div class="aj-barra"><h3>Personal y cuentas (${lista.length})</h3>
+        <input type="search" id="el-q" placeholder="Buscar número o nombre" value="${esc(buscaEl)}"><button class="btn primario" id="el-nueva">${I.mas(16)} Nueva cuenta</button></div>
+      <div class="chips-sel" id="el-fil">${FIL.map(([k, t, fn]) => `<button type="button" class="mchip ${filtroEl === k ? 'on' : ''}" data-fil="${k}">${t} <small>${lista.filter(fn).length}</small></button>`).join('')}</div>
+      <p class="tenue chica">Sólo el Admin. Maestro crea cuentas. Al crearla se genera un <b>código de activación</b> que entregas en persona: la persona entra con su número de elemento,
+        el código y una contraseña suya. Una cuenta puede tener varios tipos (p. ej. Cabinero + Elemento para pasar lista). El <b>Elemento</b> sólo ve su huella, su pase de lista y sus horas.</p>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Núm.</th><th>Nombre</th><th>Tipo</th><th>Huella</th><th>Estado</th><th></th></tr></thead><tbody>
+      ${vis.map((x) => `<tr class="${x.suspendida ? 'inactivo' : ''}"><td class="nw"><b>${esc(x.numero ?? '—')}</b></td>
+        <td>${esc(x.nombre)}${x.guardia ? ` <small class="tenue">· guardia ${esc(x.guardia)}</small>` : ''}${x.permisos ? ' <em class="pill p-gris" title="Permisos a la medida">permisos</em>' : ''}</td>
+        <td class="chica">${x.tipos.map((t) => esc(TIPO_TXT[t] ?? t)).join(' + ') || '—'}</td>
+        <td>${x.huella ? '<em class="pill p-verde">Registrada</em>' : '<em class="pill p-dorado">Pendiente</em>'}</td><td>${estado(x)}</td>
+        <td class="nw aj-acc"><button class="btn chico" data-ed="${x.personal_id}">Editar</button></td></tr>`).join('') || '<tr><td colspan="6" class="tenue">Sin resultados.</td></tr>'}
+      </tbody></table></div>
+      <div class="fila-btn"><button class="btn" id="el-cartel">${I.lista(16)} Imprimir cartel del QR de pase de lista</button></div></section>`;
+    const q$ = cont.querySelector<HTMLInputElement>('#el-q')!;
+    q$.addEventListener('input', () => { buscaEl = q$.value; const pos = q$.selectionStart; refrescarSuave(refrescar, () => { const n = document.getElementById('el-q') as HTMLInputElement | null; n?.focus(); n?.setSelectionRange(pos, pos); }); });
+    cont.querySelector('#el-fil')!.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-fil]'); if (!b) return; filtroEl = b.dataset.fil!; refrescar(); });
+    cont.querySelector('#el-cartel')!.addEventListener('click', async () => {
+      const aj = await dbp.rpc('asistencia_ajustes_leer'); imprimirCartel(String((aj.data as { estacion?: string } | null)?.estacion ?? 'SIMUB-01'));
+    });
+    const mostrarCodigo = (r: { codigo: string; vence: string; usuario: string; nombre: string }) => {
+      cajon('Código de activación', `<div class="bloque"><p>Entrégalo en persona a <b>${esc(r.nombre)}</b>. Vale una sola vez, durante 7 días.</p>
+        <p class="aj-codigo">${esc(r.codigo)}</p>
+        <p>Usuario: <b>${esc(r.usuario)}</b>. En el panel: «¿Te dieron un código de alta? Crear mi cuenta».</p>
+        <p class="tenue chica">Este código no se vuelve a mostrar. Si se pierde, genera otro (el anterior deja de servir).</p></div>`);
+    };
+    const form = (x?: CuentaPersonal) => {
+      const tipos = new Set(x?.tipos ?? ['elemento']);
+      const { f, cerrar } = cajon(x ? `Editar: ${esc(x.nombre)}` : 'Nueva cuenta', `<form class="bloque" autocomplete="off">
+        <div class="rejilla-2"><label>Número de elemento<input name="numero" required maxlength="12" pattern="[A-Za-z0-9-]{1,12}" value="${esc(x?.numero ?? '')}"></label>
+          <label>Guardia<input name="guardia" maxlength="20" placeholder="Ej. A, B, fin de semana" value="${esc(x?.guardia ?? '')}"></label></div>
+        <label>Nombre completo<input name="nombre" required value="${esc(x?.nombre ?? '')}"></label>
+        <label>Celular<input name="celular" inputmode="tel" maxlength="15" value="${esc(x?.celular ?? '')}"></label>
+        <fieldset class="aj-tipos"><legend>Tipo de cuenta <small>(puede ser más de uno)</small></legend>
+          ${TIPOS.map(([k, t]) => `<label class="fila-check2"><input type="checkbox" name="tipo" value="${k}" ${tipos.has(k) ? 'checked' : ''} ${x?.superusuario ? 'disabled' : ''}> ${t}</label>`).join('')}</fieldset>
+        <button class="btn primario">${x ? 'Guardar cambios' : 'Crear y generar código'}</button></form>
+        ${x?.user_id && !x.superusuario ? `<div class="bloque"><h3>Permisos del menú</h3>
+          <p class="tenue chica">Lo que esta cuenta puede abrir. El servidor rechaza lo que no esté marcado. «Los de su tipo» vuelve a los permisos normales.</p>
+          <div class="aj-permisos">${SECC_MENU.map(([k, t]) => `<label class="fila-check2"><input type="checkbox" name="perm" value="${k}" ${(x.permisos ?? x.permisos_base).includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+          <div class="fila-btn"><button class="btn" type="button" id="el-perm">Guardar permisos</button><button class="btn" type="button" id="el-perm-base">Los de su tipo</button></div></div>
+        <div class="bloque"><h3>Cuenta</h3><div class="fila-btn">
+          <button class="btn" type="button" id="el-huella" ${x.huella ? '' : 'disabled'}>Restablecer huella</button>
+          <button class="btn ${x.suspendida ? '' : 'rojo'}" type="button" id="el-susp">${x.suspendida ? 'Reactivar cuenta' : 'Suspender cuenta'}</button></div>
+          <p class="tenue chica">Restablecer huella: para cuando cambia de celular; registrará la nueva la próxima vez. Suspender: no puede entrar ni pasar lista; sus registros se conservan.</p></div>` : ''}
+        ${x && !x.user_id ? `<div class="bloque"><h3>Activación</h3><p class="tenue chica">${x.codigo_vence ? `Hay un código vigente hasta el ${fecha(x.codigo_vence)}.` : 'Todavía no tiene código.'}</p>
+          <button class="btn" type="button" id="el-codigo">${x.codigo_vence ? 'Generar otro código' : 'Generar código de activación'}</button></div>` : ''}`);
+      const fm = f.querySelector('form')!;
+      fm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const d = new FormData(fm); const t = d.getAll('tipo').map(String);
+        if (!t.length) { c.aviso('Marca al menos un tipo de cuenta.', true); return; }
+        const b = fm.querySelector<HTMLButtonElement>('button.primario')!; b.disabled = true;
+        try {
+          const r = await cuentaGuardar(x?.personal_id ?? null, { numero: String(d.get('numero')), nombre: String(d.get('nombre')), celular: String(d.get('celular') ?? ''), guardia: String(d.get('guardia') ?? ''), tipos: t });
+          cerrar(); refrescar();
+          if (!x) mostrarCodigo(await cuentaCodigo(r.personal_id)); else c.aviso('Cambios guardados.');
+        } catch (err) {
+          const m = (err as Error).message;
+          c.aviso(/numero_repetido/.test(m) ? 'Ese número de elemento ya existe.' : /numero/.test(m) ? 'El número sólo lleva letras, números o guion (hasta 12).' : /protegida/.test(m) ? 'Esa cuenta no se puede cambiar.' : 'No se pudo guardar.', true);
+          b.disabled = false;
+        }
+      });
+      f.querySelector('#el-codigo')?.addEventListener('click', async () => {
+        try { const r = await cuentaCodigo(x!.personal_id); cerrar(); refrescar(); mostrarCodigo(r); } catch { c.aviso('No se pudo generar el código.', true); }
+      });
+      f.querySelector('#el-perm')?.addEventListener('click', async () => {
+        const v = [...f.querySelectorAll<HTMLInputElement>('input[name=perm]:checked')].map((i) => i.value);
+        try { await cuentaPermisos(x!.user_id!, v); c.aviso('Permisos guardados. Se aplican la próxima vez que abra el panel.'); cerrar(); refrescar(); } catch { c.aviso('No se guardaron los permisos.', true); }
+      });
+      f.querySelector('#el-perm-base')?.addEventListener('click', async () => {
+        try { await cuentaPermisos(x!.user_id!, null); c.aviso('Volvió a los permisos de su tipo.'); cerrar(); refrescar(); } catch { c.aviso('No se guardaron los permisos.', true); }
+      });
+      f.querySelector('#el-huella')?.addEventListener('click', () => confirmar('Restablecer huella', `¿Borrar la huella registrada de <b>${esc(x!.nombre)}</b>? Tendrá que registrar la de su celular antes de pasar lista.`,
+        'Sí, restablecer', async () => { await huellaRestablecer(x!.user_id!); c.aviso('Huella restablecida.'); refrescar(); }));
+      f.querySelector('#el-susp')?.addEventListener('click', () => x!.suspendida
+        ? cuentaSuspender(x!.user_id!, false).then(() => { c.aviso('Cuenta reactivada.'); cerrar(); refrescar(); }).catch(() => c.aviso('No se pudo reactivar.', true))
+        : confirmar('Suspender cuenta', `¿Suspender la cuenta de <b>${esc(x!.nombre)}</b>? No podrá entrar ni pasar lista hasta que la reactives.`, 'Sí, suspender',
+          async () => { await cuentaSuspender(x!.user_id!, true); c.aviso('Cuenta suspendida.'); refrescar(); }));
+    };
+    cont.querySelector('#el-nueva')!.addEventListener('click', () => form());
+    cont.querySelectorAll<HTMLButtonElement>('[data-ed]').forEach((b) => b.addEventListener('click', () => form(lista.find((x) => x.personal_id === +b.dataset.ed!))));
+  },
+
   // ---------------- cuentas del panel
   async cuentas(c, cont, refrescar) {
     const [ctas, per, ses] = await Promise.all([cuentas(), tabla<Persona>('personal', 'nombre').catch(() => [] as Persona[]), dbp.auth.getSession()]);

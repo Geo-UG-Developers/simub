@@ -12,9 +12,12 @@ Deno.serve(async (req) => {
   // Además del bloqueo por cuenta (5 fallos), un límite por IP frena a quien prueba muchas cuentas distintas.
   if (await excedido(`acceso:ip:${ipDe(req)}`, 20, 900)) return demasiadas();
   const b = await req.json().catch(() => ({}));
-  const email = String(b.email ?? '').trim().toLowerCase(), password = String(b.password ?? '');
+  const usuario = String(b.usuario ?? b.email ?? '').trim().toLowerCase(), password = String(b.password ?? '');
   const captcha = typeof b.captcha === 'string' ? b.captcha.slice(0, 4096) : '';
-  if (!email || !password || email.length > 200 || password.length > 200) return json({ error: 'datos' }, 400);
+  if (!usuario || !password || usuario.length > 200 || password.length > 200) return json({ error: 'datos' }, 400);
+  // «Usuario o número de elemento»: el número se traduce aquí al usuario interno de la cuenta.
+  const { data: ua } = await db.rpc('_usuario_acceso', { p_usuario: usuario });
+  const email = String(ua?.correo ?? usuario);
   const { data: e } = await db.rpc('acceso_estado', { p_email: email });
   if (e?.bloqueado_hasta) return json({ error: 'bloqueado', hasta: e.bloqueado_hasta }, 423);
   const r = await fetch(`${URL_SB}/auth/v1/token?grant_type=password`, {
@@ -22,7 +25,12 @@ Deno.serve(async (req) => {
   const s = await r.json().catch(() => ({}));
   // Captcha rechazado o faltante: no es una contraseña equivocada, así que no cuenta para el bloqueo.
   if (s?.error_code === 'captcha_failed' || /captcha/i.test(String(s?.msg ?? s?.error_description ?? ''))) return json({ error: 'captcha' }, 400);
-  if (r.ok && s.access_token) { await db.rpc('acceso_registrar', { p_email: email, p_ok: true }); return json({ ok: true, sesion: s }); }
+  if (r.ok && s.access_token) {
+    await db.rpc('acceso_registrar', { p_email: email, p_ok: true });
+    const { data: susp } = await db.rpc('_cuenta_suspendida', { p_user: s.user?.id });
+    if (susp) return json({ error: 'suspendida' }, 403);
+    return json({ ok: true, sesion: s });
+  }
   const { data: reg } = await db.rpc('acceso_registrar', { p_email: email, p_ok: false });
   if (reg?.bloqueado) {
     const { data: admins } = await db.rpc('admins_telegram');

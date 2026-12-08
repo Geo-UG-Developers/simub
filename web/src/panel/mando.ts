@@ -4,7 +4,7 @@ import { leyendaUnidades, tipoUnidad } from './tipos_unidad';
 import L from 'leaflet';
 import { I } from '../iconos';
 import { FORMULARIOS } from '../formularios';
-import { CORPORACIONES, MEDIOS, MESES_TXT, familia, leerHistorico, type Clase } from './catalogo';
+import { CORPORACIONES, MEDIOS, MESES_TXT, familia, leerHistorico, selectorMes, type Clase } from './catalogo';
 import { descargar, escribirExcel, leerExcel, type Celda } from './excel';
 import { entregarPdf, servicioPdf } from './pdf';
 import { clima, detalleClima, pastillaClima } from './clima';
@@ -243,7 +243,7 @@ export async function vistaServicios(c: Ctx) {
     `<div class="filtros"><input id="buscar" type="search" placeholder="Buscar folio, lugar, unidad…"><select id="f-cls"><option value="">Todos los tipos</option></select></div>
      <section class="tarjeta"><div class="tabla-caja"><table class="tabla t-serv"><thead><tr><th>Folio</th><th>Fecha</th><th>Turno</th><th>Servicio</th><th>Especificación</th><th>Lugar</th><th>Área</th><th>Unidades</th><th>Pers.</th><th>Salida</th><th>Regreso</th><th>Total</th><th></th></tr></thead>
      <tbody id="t-serv"><tr><td colspan="12" class="tenue">Cargando…</td></tr></tbody></table></div></section>`,
-    `<label class="mes">Mes <input type="month" id="mes" value="${mesLista}"></label>${puedeExportar(c) ? '<button class="btn" id="xls">Descargar Excel</button>' : ''}<a class="btn primario" href="#captura">${I.mas(16)} Capturar servicio</a>`);
+    `<label class="mes">Mes ${selectorMes('mes', mesLista)}</label>${puedeExportar(c) ? '<button class="btn" id="xls">Descargar Excel</button>' : ''}<a class="btn primario" href="#captura">${I.mas(16)} Capturar servicio</a>`);
   await catalogo();
   $<HTMLInputElement>('mes').addEventListener('change', (e) => { mesLista = (e.target as HTMLInputElement).value; vistaServicios(c); });
   const [a, m] = mesLista.split('-').map(Number);

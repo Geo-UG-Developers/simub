@@ -554,4 +554,93 @@ do $$ declare rid uuid; m jsonb; begin
   perform pg_temp.ok((select count(*) from noticias where foto like '/noticias/%') >= 4, 'noticias recientes cargadas');
 end $$;
 
+-- 22. Cuentas «Elemento», permisos, suspensión y pase de lista con QR impreso
+do $$ declare r jsonb; pid int; uel uuid := '99999999-9999-4999-8999-999999999991'; v jsonb; begin
+  insert into config_publica (clave, valor) values ('sitio', '{"coordenadas": "20.975838760284812, -101.28529094952496"}')
+    on conflict (clave) do update set valor = config_publica.valor || excluded.valor;
+  perform pg_temp.como('44444444-4444-4444-8444-444444444444');
+  begin perform cuenta_guardar(null, '101', 'Elemento Uno', '4731112233', 'A', '{elemento}'); raise exception 'FALLÓ: cabinero creó cuenta';
+  exception when others then perform pg_temp.ok(sqlerrm = 'solo_admin', 'sólo el Admin. crea cuentas'); end;
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  pid := (cuenta_guardar(null, '101', 'Elemento Uno', '473 111 2233', 'A', '{elemento,otro}')->>'personal_id')::int;
+  perform pg_temp.ok((select tipos = '{elemento}' and telefono = '4731112233' from personal where id = pid), 'alta de elemento con número, celular y tipo');
+  begin perform cuenta_guardar(null, '101', 'Repetido', null, null, '{elemento}'); raise exception 'FALLÓ: número repetido';
+  exception when others then perform pg_temp.ok(sqlerrm = 'numero_repetido', 'el número de elemento no se repite'); end;
+  r := cuenta_codigo(pid);
+  perform pg_temp.ok(r->>'usuario' = '101' and length(r->>'codigo') = 11, 'código de activación por número de elemento');
+  v := _alta_validar('101', r->>'codigo');
+  perform pg_temp.ok((v->>'ok')::boolean and v->>'correo' = 'e101@cuentas.simubgto.com.mx' and v->>'rol' = 'elemento', 'el código valida con el número');
+  insert into auth.users (id, email) values (uel, v->>'correo');
+  perform _alta_completar(uel, pid);
+  perform pg_temp.ok((select rol = 'elemento' and tipos = '{elemento}' from miembros_panel where user_id = uel), 'cuenta Elemento creada');
+  perform pg_temp.ok(_usuario_acceso('101')->>'correo' = 'e101@cuentas.simubgto.com.mx', 'entra con su número de elemento');
+  -- un Elemento no es personal del panel: no ve reportes, personal ni horas ajenas
+  perform pg_temp.como(uel);
+  perform pg_temp.ok(mi_rol() is null and not puede_ver_asistencia(), 'el Elemento no tiene rol de panel');
+  perform pg_temp.ok(jsonb_array_length(coalesce(panel_reportes(now() - interval '30 days'), '[]')) = 0, 'el Elemento no ve reportes ciudadanos');
+  set local role authenticated;
+  perform pg_temp.ok(not exists (select 1 from personal), 'el Elemento no ve la lista de personal ni teléfonos');
+  reset role;
+  begin perform asistencia_resumen(now() - interval '30 days', now()); raise exception 'FALLÓ: vio horas ajenas';
+  exception when others then perform pg_temp.ok(sqlerrm <> 'FALLÓ: vio horas ajenas', 'el Elemento no ve horas de otros'); end;
+  perform pg_temp.ok(jsonb_array_length(cuentas_personal()) = 0, 'el Elemento no ve las cuentas');
+  perform pg_temp.ok(elemento_inicio()->>'numero' = '101' and elemento_inicio()->'huella' = 'null'::jsonb, 'inicio del elemento: sin huella');
+  -- pase de lista
+  r := _pase_lista(uel, 'SIMUB-01', 20.9900, -101.2853, 10);
+  perform pg_temp.ok(r->>'estado' = 'lejos', 'a más de 200 m no se registra');
+  r := _pase_lista(uel, 'OTRA', 20.9759, -101.2853, 10);
+  perform pg_temp.ok(r->>'estado' = 'qr_desconocido', 'QR de otra estación no vale');
+  r := _pase_lista(uel, 'SIMUB-01', null, null, null);
+  perform pg_temp.ok(r->>'estado' = 'sin_ubicacion', 'sin ubicación no se registra');
+  r := _pase_lista(uel, 'simub-01', 20.9759, -101.2853, 15);
+  perform pg_temp.ok(r->>'estado' = 'entrada', 'sin registro abierto: ENTRADA');
+  r := _pase_lista(uel, 'SIMUB-01', 20.9759, -101.2853, 15);
+  perform pg_temp.ok(r->>'estado' = 'reciente', 'escaneo antes de 10 min: no se registra');
+  update asistencias set entrada = now() - interval '3 hours' where user_id = uel and salida is null;
+  r := _pase_lista(uel, 'SIMUB-01', 20.9759, -101.2853, 15);
+  perform pg_temp.ok(r->>'estado' = 'salida' and (r->>'minutos')::int between 179 and 181, 'registro abierto < 14 h: SALIDA');
+  insert into asistencias (user_id, nombre, origen_entrada, entrada) values (uel, 'Elemento Uno', 'qr', now() - interval '15 hours');
+  update asistencias set salida = entrada + interval '1 hour' where user_id = uel and origen_salida = 'qr';
+  r := _pase_lista(uel, 'SIMUB-01', 20.9759, -101.2853, 15);
+  perform pg_temp.ok(r->>'estado' = 'entrada', 'registro abierto > 14 h: nueva ENTRADA');
+  perform pg_temp.ok((select count(*) from asistencias where user_id = uel and sin_salida) = 1, 'el olvidado queda «Sin salida»');
+  perform pg_temp.ok((elemento_inicio()->'abierta') is not null, 'el elemento ve su guardia abierta');
+  -- suspendida: no marca ni consulta
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  perform cuenta_suspender(uel, true);
+  perform pg_temp.ok(_usuario_acceso('101')->>'suspendida' = 'true' and _cuenta_suspendida(uel), 'la cuenta queda suspendida');
+  begin perform _pase_lista(uel, 'SIMUB-01', 20.9759, -101.2853, 15); raise exception 'FALLÓ: suspendida marcó';
+  exception when others then perform pg_temp.ok(sqlerrm = 'sin_permiso', 'una cuenta suspendida no marca'); end;
+  perform pg_temp.como(uel);
+  perform set_config('request.path', '/rpc/elemento_inicio', false);
+  begin perform revisar_permiso(); raise exception 'FALLÓ: suspendida consultó';
+  exception when others then perform pg_temp.ok(sqlerrm = 'suspendida', 'el servidor rechaza todo a una cuenta suspendida'); end;
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  perform cuenta_suspender(uel, false);
+  -- huella: el Admin. la restablece
+  insert into passkeys (user_id, credencial, clave_publica, aprobada) values (uel, 'cred-elemento', 'x', true);
+  perform pg_temp.ok((select (x->>'huella')::boolean from jsonb_array_elements(cuentas_personal()) x where x->>'numero' = '101'), 'huella registrada');
+  perform huella_restablecer(uel);
+  perform pg_temp.ok(not exists (select 1 from passkeys where user_id = uel), 'restablecer huella');
+  -- tipos múltiples: cabinero + elemento conserva el rol de cabina
+  perform cuenta_guardar(pid, '101', 'Elemento Uno', null, 'B', '{cabinero,elemento}');
+  perform pg_temp.ok((select rol = 'guardia' and tipos @> '{cabinero,elemento}' from miembros_panel where user_id = uel), 'Cabinero + Elemento');
+  -- permisos por sección aplicados en el servidor
+  perform cuenta_permisos(uel, '{mando,reportes}');
+  perform pg_temp.como(uel);
+  perform set_config('request.path', '/rpc/asistencia_resumen', false);
+  begin perform revisar_permiso(); raise exception 'FALLÓ: sin permiso de asistencia';
+  exception when others then perform pg_temp.ok(sqlerrm = 'sin_permiso', 'sin la sección Asistencia, el servidor rechaza su consulta'); end;
+  perform set_config('request.path', '/rpc/panel_reportes', false);
+  perform revisar_permiso();
+  perform set_config('request.path', '/rpc/panel_yo', false);
+  perform revisar_permiso();
+  perform pg_temp.ok(not tiene_permiso('asistencia') and tiene_permiso('reportes'), 'permisos delegados por sección');
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  begin perform cuenta_permisos('66666666-6666-4666-8666-666666666666', '{}'); raise exception 'FALLÓ: se quitó permisos a sí mismo';
+  exception when others then perform pg_temp.ok(sqlerrm = 'protegida', 'el admin no se quita permisos a sí mismo'); end;
+  perform cuenta_permisos(uel, null);
+  perform set_config('request.path', '', false);
+end $$;
+
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'

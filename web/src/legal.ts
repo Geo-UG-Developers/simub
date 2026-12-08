@@ -37,6 +37,16 @@ después solo se conservan datos sin identificarte (tipo, fecha y zona aproximad
 <p>Si llenas la solicitud de voluntariado guardamos tu nombre, edad, teléfono, correo, escolaridad y disponibilidad solo para
 contactarte sobre el voluntariado. Se borran automáticamente a los 12 meses. En el grupo interno de Telegram solo se avisa tu
 nombre corto y edad; tu teléfono y correo solo los ve el personal autorizado en el panel de la estación.</p>
+<h3>Personal y elementos de SIMUB (asistencia)</h3>
+<p>Para el personal con cuenta del panel (elementos, cabineros y administración) se registran: número de elemento, nombre, celular,
+guardia asignada y las <b>horas de entrada y salida de guardia</b> (registros de asistencia), con quién y cuándo corrigió algún registro.
+Sirven para llevar las horas de servicio, emitir constancias y organizar las guardias. Cada elemento sólo ve sus propios registros;
+las horas de todo el personal sólo las ve la administración de la estación.</p>
+<p><b>Ubicación:</b> sólo se revisa en el momento del pase de lista, para confirmar que estás a menos de 200 m de la estación. No se guarda
+tu ubicación ni se te sigue después.</p>
+<p><b>Huella:</b> el pase de lista usa la llave de acceso (passkey) de tu propio teléfono. Tu huella, tu cara o tu PIN <b>nunca salen de tu teléfono</b>
+y SIMUB no los guarda: sólo guarda una llave pública que comprueba que la confirmación viene de tu celular. Si cambias de teléfono,
+la administración puede restablecerla.</p>
 <h3>Tus derechos (ARCO)</h3>
 <p>Puedes pedir acceso, rectificación, cancelación u oposición al uso de tus datos, o revocar tu consentimiento, escribiendo a
 admonsimub@gmail.com con tu folio y lo que solicitas. Responderemos en un máximo de 20 días hábiles.

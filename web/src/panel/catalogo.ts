@@ -159,3 +159,15 @@ export function leerHistorico(hojas: Hoja[], anioArchivo: number | null = null):
   }
   return { filas, avisos, hojas: usadas };
 }
+
+/** Selector de mes en español («diciembre de 2026»), en lugar de <input type=month> que el navegador puede mostrar en inglés. */
+export function selectorMes(id: string, valor: string, meses = 36, etiqueta = 'Mes') {
+  const hoy = new Date(); const ops: string[] = [];
+  for (let i = 0; i < meses; i++) {
+    const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
+    const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    ops.push(`<option value="${v}" ${v === valor ? 'selected' : ''}>${d.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' })}</option>`);
+  }
+  if (valor && !ops.some((o) => o.includes(`"${valor}"`))) ops.unshift(`<option value="${valor}" selected>${valor}</option>`);
+  return `<select id="${id}" aria-label="${etiqueta}">${ops.join('')}</select>`;
+}

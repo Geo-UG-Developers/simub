@@ -7,6 +7,7 @@
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { SUPABASE_KEY, SUPABASE_URL } from '../api';
 import { dbp, rpc } from './datos';
+import { selectorMes } from './catalogo';
 import { descargar, escribirExcel, type Celda } from './excel';
 import type { Ctx } from './mando';
 
@@ -35,7 +36,7 @@ interface PersonalAlta { id: number; nombre: string; cargo: string | null; email
 const estado = () => rpc<Estado>('asistencia_estado', { p_token: tokenCabina() || null });
 const enGuardia = () => rpc<{ nombre: string; entrada: string; origen: string }[]>('asistencia_en_guardia');
 
-async function funcion(nombre: string, cuerpo: Record<string, unknown>) {
+export async function funcion(nombre: string, cuerpo: Record<string, unknown>) {
   const { data } = await dbp.auth.getSession();
   const r = await fetch(`${SUPABASE_URL}/functions/v1/${nombre}`, {
     method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token}`, apikey: SUPABASE_KEY, 'content-type': 'application/json' },
@@ -46,13 +47,13 @@ async function funcion(nombre: string, cuerpo: Record<string, unknown>) {
 }
 
 const ERR: Record<string, string> = {
-  sin_huella: 'Primero registra la huella de tu celular y pide al comandante que la apruebe.',
+  sin_huella: 'Primero registra la huella de tu celular.',
   qr_vencido: 'El código de la pantalla ya cambió. Escanéalo de nuevo.',
   no_verificada: 'No se pudo confirmar tu huella. Inténtalo de nuevo.',
   huella_desconocida: 'Esa huella no está aprobada en tu cuenta.',
   reto_vencido: 'Tardó demasiado. Inténtalo de nuevo.',
   ya_registrada: 'Esa huella ya estaba registrada.',
-  maximo: 'Ya tienes 3 huellas registradas. Borra una antes de agregar otra.',
+  maximo: 'Ya tienes una huella registrada. Si cambiaste de celular, pide al administrador que la restablezca.',
   equipo_no_registrado: 'Esta computadora no está registrada como equipo de cabina.',
   sin_permiso: 'Tu cuenta no tiene permiso para esto.',
   motivo: 'Escribe el motivo (al menos 5 letras).',
@@ -66,9 +67,11 @@ const ERR: Record<string, string> = {
   mes_en_curso: 'El mes en curso no se puede cerrar todavía.',
   pendientes: 'Hay registros abiertos o por revisar en ese mes. Revísalos antes de cerrar.',
   no_cerrado: 'Ese mes no está cerrado.',
+  suspendida: 'Tu cuenta está suspendida. Habla con el administrador.',
+  lejos: 'Estás lejos de la estación.',
   sin_salida: 'Una guardia «Sin salida» no se valida: corrígela con la hora real de salida y el motivo.',
 };
-const msj = (e: unknown) => { const t = e instanceof Error ? e.message : String(e); const k = Object.keys(ERR).find((x) => t.includes(x)); return k ? ERR[k] : 'No se pudo completar. Revisa el internet e inténtalo otra vez.'; };
+export const msj = (e: unknown) => { const t = e instanceof Error ? e.message : String(e); const k = Object.keys(ERR).find((x) => t.includes(x)); return k ? ERR[k] : 'No se pudo completar. Revisa el internet e inténtalo otra vez.'; };
 
 // ---------------------------------------------------------------- diálogo sencillo (cajón del panel)
 function cajon(titulo: string, html: string): { fondo: HTMLElement; cerrar: () => void } {
@@ -212,7 +215,7 @@ function registrarHuella(c: Ctx, alTerminar: () => void) {
         const respuesta = await startRegistration({ optionsJSON: op });
         const equipo = /iPhone|iPad/i.test(navigator.userAgent) ? 'iPhone' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Computadora';
         await funcion('huella', { accion: 'registro', respuesta, equipo });
-        c.aviso('Huella registrada. Pide al comandante que la apruebe en persona.');
+        c.aviso('Huella registrada. Ya puedes pasar lista con ella.');
       } catch (err) {
         const t = err instanceof Error ? err.message : '';
         c.aviso(/NotAllowed|cancel|abort/i.test(t) ? 'Se canceló el registro de la huella.' : /InvalidState|excluded/i.test(t) ? ERR.ya_registrada : msj(err), true);
@@ -271,10 +274,11 @@ const nombreMes = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString
 const ORIGEN: Record<string, string> = { cabina: 'Cabina', qr: 'QR + huella', manual: 'Manual', cambio_turno: 'Cambio de turno', cierre: 'Cerró sesión', automatico: 'Sin salida (cierre automático)' };
 interface EstadoMes { mes: string; cerrado: boolean; cerrado_por: string | null; cerrado_en: string | null; reabierto_por: string | null; motivo_reapertura: string | null; abiertas: number; por_validar: number; sin_salida: number; minutos_validados: number }
 
+let pestAs = 'hoy';
 export async function vistaAsistencia(c: Ctx) {
   const yo = c.yo(); const comandante = yo.rol === 'admin' || yo.rol === 'coordinador' || yo.super; const admin = yo.rol === 'admin' || yo.super;
   c.marco('asistencia', 'Asistencia', 'Entrada y salida de guardia y horas de servicio.', '<div id="asis"><p class="tenue">Cargando…</p></div>',
-    `<input type="month" id="as-mes" value="${mesSel}" aria-label="Mes">`);
+    selectorMes('as-mes', mesSel));
   $<HTMLInputElement>('as-mes').addEventListener('change', (e) => { mesSel = (e.target as HTMLInputElement).value || mesSel; vistaAsistencia(c); });
   const { desde, hasta } = rangoMes(mesSel);
   const [e, mias, huellas] = await Promise.all([
@@ -311,7 +315,7 @@ export async function vistaAsistencia(c: Ctx) {
   // --- mi huella
   if (e?.aplica) html += `<section class="tarjeta"><div class="fila-tit"><h3>Huella de mi celular</h3>
       ${esCelular() ? '<button class="btn chico" id="as-huella">Registrar la huella de este celular</button>' : ''}</div>
-    <p class="tenue chica">La huella o la cara se quedan en tu teléfono: SIMUB sólo recibe la confirmación de que eres tú. Regístrala con el jefe de guardia presente; él la aprueba en persona.</p>
+    <p class="tenue chica">La huella o la cara se quedan en tu teléfono: SIMUB sólo recibe la confirmación de que eres tú. Una huella por celular; si cambias de teléfono, el administrador la restablece.</p>
     ${huellas.length ? `<ul class="as-lista">${huellas.map((h) => `<li><span><b>${esc(h.equipo ?? 'Celular')}</b> · registrada ${fh(h.creada_en)}${h.ultimo_uso ? ` · último uso ${fh(h.ultimo_uso)}` : ''}</span>
         <span>${h.aprobada ? `<em class="as-ok">Aprobada</em>` : '<em class="as-pend">Pendiente de aprobar</em>'} <button class="btn chico" data-borrar-huella="${h.id}">Borrar</button></span></li>`).join('')}</ul>`
       : `<p class="tenue">Aún no registras ninguna huella.${esCelular() ? '' : ' Regístrala desde tu celular con el código de arriba.'}</p>`}</section>`;
@@ -323,7 +327,28 @@ export async function vistaAsistencia(c: Ctx) {
 
   if (comandante && res) {
     const alertas = res.personas.filter((p) => p.mas_larga > 24 * 60 || p.por_validar || p.sin_salida);
-    html += `<section class="tarjeta"><div class="fila-tit"><h3>Horas de servicio · ${esc(nombreMes(mesSel))}</h3>
+    const hoyTxt = new Date().toLocaleDateString('en-CA', { timeZone: ZONA });
+    const deHoy = (f: string | null) => Boolean(f) && new Date(f!).toLocaleDateString('en-CA', { timeZone: ZONA }) === hoyTxt;
+    const abiertas = res.guardias.filter((g) => !g.salida);
+    const salidasHoy = res.guardias.filter((g) => g.salida && !g.sin_salida && deHoy(g.salida));
+    const sinSalida = res.guardias.filter((g) => g.sin_salida);
+    const manuales = res.guardias.filter((g) => g.origen_entrada === 'manual' || g.origen_salida === 'manual');
+    const validadas = res.guardias.filter((g) => !g.por_validar && !g.sin_salida).reduce((t, g) => t + g.minutos, 0);
+    const revisar = res.guardias.filter((g) => g.por_validar || g.sin_salida);
+    const hoy = res.guardias.filter((g) => !g.salida || deHoy(g.entrada) || deHoy(g.salida));
+    const TABS: [string, string, number | null][] = [['hoy', 'Hoy', hoy.length], ['elemento', 'Por elemento', res.personas.length], ['mes', 'Horas del mes', null], ['revisar', 'Por revisar', revisar.length + pend.length]];
+    html += `<section class="as-resumen" aria-label="Resumen">
+        <div class="as-k verde"><b>${abiertas.length}</b><span>En estación</span></div><div class="as-k gris"><b>${salidasHoy.length}</b><span>Salidas hoy</span></div>
+        <div class="as-k rojo"><b>${sinSalida.length}</b><span>Sin salida</span></div><div class="as-k oro"><b>${manuales.length}</b><span>Capturados a mano</span></div>
+        <div class="as-k"><b>${horasDec(validadas)}</b><span>Horas validadas</span></div></section>
+      <div class="as-tabs" role="tablist">${TABS.map(([k, t, n]) => `<button type="button" role="tab" class="mchip ${pestAs === k ? 'on' : ''}" aria-selected="${pestAs === k}" data-tab="${k}">${t}${n != null ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
+      <div class="as-tab" data-panel="hoy" ${pestAs === 'hoy' ? '' : 'hidden'}><div class="as-dos"><section class="tarjeta"><h3>Hoy · ${esc(new Date().toLocaleDateString('es-MX', { timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
+          ${tablaGuardias(hoy, true)}</section>
+        <aside><section class="tarjeta"><h3>Registros abiertos (${abiertas.length})</h3>${abiertas.length ? `<ul class="as-lista">${abiertas.map((g) => `<li><span><b>${esc(g.nombre ?? '')}</b> · desde ${fh(g.entrada)}</span><em class="as-ok">En estación</em></li>`).join('')}</ul>` : '<p class="tenue">Nadie en la estación.</p>'}</section>
+          <section class="tarjeta"><h3>QR de pase de lista</h3><p class="tenue chica">Cartel para imprimir y fijar en la estación. El servidor decide entrada o salida y revisa que la persona esté a menos de 200 m.</p>
+            <button class="btn" id="as-cartel">Imprimir cartel</button></section></aside></div></div>
+      <div class="as-tab" data-panel="elemento" ${pestAs === 'elemento' ? '' : 'hidden'}>
+      <section class="tarjeta"><div class="fila-tit"><h3>Horas de servicio · ${esc(nombreMes(mesSel))}</h3>
         <span class="acciones-fila"><button class="btn chico" id="as-manual">Registro manual</button><button class="btn chico" id="as-xls">Excel</button></span></div>
       ${alertas.length ? `<ul class="alerta-txt as-alertas">${alertas.map((p) => `<li><b>${esc(p.nombre)}:</b> ${[
           p.por_validar ? `${p.por_validar} ${p.por_validar === 1 ? 'guardia por revisar' : 'guardias por revisar'}` : '',
@@ -334,15 +359,19 @@ export async function vistaAsistencia(c: Ctx) {
         <td class="num ${p.mas_larga > 1440 ? 'alerta-txt' : ''}">${p.mas_larga ? hm(p.mas_larga) : '—'}</td><td class="num ${p.por_validar ? 'alerta-txt' : ''}">${p.por_validar || ''}</td>
         <td>${p.abierta ? '<em class="as-ok">En guardia</em>' : ''}</td><td>${p.huellas ? 'Sí' : '<span class="tenue">No</span>'}</td>
         <td><button class="btn chico" data-const="${esc(p.user_id)}" ${p.minutos ? '' : 'disabled'}>Constancia</button></td></tr>`).join('')}
-      </tbody></table></div></section>
+      </tbody></table></div></section></div>
+    <div class="as-tab" data-panel="mes" ${pestAs === 'mes' ? '' : 'hidden'}>
     <section class="tarjeta" id="as-mes-caja"><p class="tenue">Cargando el estado del mes…</p></section>
     <section class="tarjeta"><div class="fila-tit"><h3>Guardias registradas</h3>
         <label class="chica"><input type="checkbox" id="as-solo"> Sólo por revisar</label></div>
-      <div id="as-guardias">${tablaGuardias(res.guardias, true)}</div></section>`;
+      <div id="as-guardias">${tablaGuardias(res.guardias, true)}</div></section></div>
+    <div class="as-tab" data-panel="revisar" ${pestAs === 'revisar' ? '' : 'hidden'}>
+    <section class="tarjeta"><h3>Por revisar (${revisar.length})</h3><p class="tenue chica">Guardias «Sin salida» (0 h hasta que se corrijan con la hora real) y guardias de más de 24 h.</p>
+      ${tablaGuardias(revisar, true)}</section>`;
     html += `<section class="tarjeta"><h3>Huellas por aprobar</h3>
       ${pend.length ? `<ul class="as-lista">${pend.map((h) => `<li><span><b>${esc(h.nombre)}</b> · ${esc(h.equipo ?? 'Celular')} · ${fh(h.creada_en)}</span>
         <span><button class="btn chico primario" data-aprobar="${h.id}">Aprobar</button> <button class="btn chico" data-rechazar="${h.id}">Rechazar</button></span></li>`).join('')}</ul>
-        <p class="tenue chica">Aprueba sólo si la persona está frente a ti y confirmas que registró la huella en su propio celular.</p>` : '<p class="tenue">No hay huellas pendientes.</p>'}</section>`;
+        <p class="tenue chica">Aprueba sólo si la persona está frente a ti y confirmas que registró la huella en su propio celular.</p>` : '<p class="tenue">No hay huellas pendientes.</p>'}</section></div>`;
   }
 
   if (admin) {
@@ -386,6 +415,15 @@ export async function vistaAsistencia(c: Ctx) {
   // --- comandante
   if (comandante && res) {
     pintarMes(c, admin);
+    caja.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      pestAs = b.dataset.tab!;
+      caja.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
+      caja.querySelectorAll<HTMLElement>('[data-panel]').forEach((x) => { x.hidden = x.dataset.panel !== pestAs; });
+    }));
+    document.getElementById('as-cartel')?.addEventListener('click', async () => {
+      const aj = await rpc<{ estacion?: string }>('asistencia_ajustes_leer').catch(() => null);
+      const { imprimirCartel } = await import('./elemento'); imprimirCartel(aj?.estacion ?? 'SIMUB-01');
+    });
     $('as-solo')?.addEventListener('change', (ev) => {
       const solo = (ev.target as HTMLInputElement).checked;
       $('as-guardias').innerHTML = tablaGuardias(solo ? res.guardias.filter((g) => g.por_validar) : res.guardias, true); enlazarFilas();
@@ -524,7 +562,7 @@ function tablaGuardias(gs: Guardia[], conAcciones: boolean) {
     ${gs.map((g) => `<tr class="${g.por_validar ? 'as-pv' : ''}">${conAcciones ? `<td><b>${esc(g.nombre)}</b></td>` : ''}
       <td class="nw">${fh(g.entrada)}</td><td class="nw">${g.sin_salida ? '<em class="as-sin">Sin salida</em>' : g.salida ? fh(g.salida) : '<em class="as-ok">En estación</em>'}</td><td class="num">${g.sin_salida || !g.salida ? '0 h' : hm(g.minutos)}${g.salida && !g.sin_salida && g.por_validar && new Date(g.salida).getTime() - new Date(g.entrada).getTime() > 864e5 ? '<br><span class="alerta-txt chica">no suma: más de 24 h</span>' : ''}</td>
       <td class="chica">${esc(ORIGEN[g.origen_entrada] ?? g.origen_entrada)}${g.origen_salida ? ` → ${esc(ORIGEN[g.origen_salida] ?? g.origen_salida)}` : ''}${g.equipo ? ` · ${esc(g.equipo)}` : ''}
-        ${g.por_validar ? '<br><em class="as-pend">Por validar</em>' : ''}${g.nota ? `<br><span class="tenue">${esc(g.nota)}</span>` : ''}${g.corregido_por ? `<br><span class="tenue">Corregida por ${esc(g.corregido_por)}</span>` : ''}</td>
+        ${g.origen_entrada === 'manual' || g.origen_salida === 'manual' ? '<br><em class="as-mano">Capturado a mano</em>' : ''}${g.por_validar ? '<br><em class="as-pend">Por validar</em>' : ''}${g.nota ? `<br><span class="tenue">${esc(g.nota)}</span>` : ''}${g.corregido_por ? `<br><span class="tenue">Corregida por ${esc(g.corregido_por)}</span>` : ''}</td>
       <td class="nw">${conAcciones ? `${g.por_validar && !g.sin_salida ? `<button class="btn chico" data-validar="${g.id}">Validar</button> ` : ''}<button class="btn chico" data-corregir="${g.id}">Corregir</button> <button class="btn chico" data-historial="${g.id}" aria-label="Historial">Historial</button>` : ''}</td></tr>`).join('')}
   </tbody></table></div>`;
 }

@@ -26,7 +26,8 @@ import { vistaForestal } from './forestal';
 import { vistaHerramientas } from './herramientas';
 import { vistaCapacitacion } from './capacitacion';
 import { marcarConQr, ofrecerGuardia, vistaAsistencia, vistaQr } from './asistencia';
-import { crearCuenta, guardia as leerGuardia, entrar, rpc as rpcPanel, textoAcceso } from './datos';
+import { pantallaPase, vistaElemento } from './elemento';
+import { crearCuenta, entrarConHuella, guardia as leerGuardia, entrar, rpc as rpcPanel, textoAcceso } from './datos';
 import { activarClaves, campoClave } from './clave';
 import { alCambiar, avisarVentanas } from './ventanas';
 import { activarRespaldo, arrancarSesion, cambioTurno, copiaAutomatica, tarjetaRespaldo, terminarSesion, vistaControl, vistaVoluntarios } from './control';
@@ -69,7 +70,7 @@ const ERRORES: Record<string, string> = {
   clasificacion_invalida: 'Elige el tipo de servicio.', anulado: 'Este folio está anulado.', texto_vacio: 'Escribe el texto.',
   solo_admin_imp: 'Solo un administrador puede importar.',
 };
-const ROL_TXT = { admin: 'Administrador', coordinador: 'Coordinación', guardia: 'Cabina', campo: 'Campo (unidad)' };
+const ROL_TXT = { admin: 'Administrador', coordinador: 'Coordinación', guardia: 'Cabina', campo: 'Campo (unidad)', elemento: 'Elemento' };
 
 let mio: Yo | null = null;
 let correo = '';
@@ -143,6 +144,14 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ---------------------------------------------------------------- acceso
 const activarVerClave = () => activarClaves(raiz);
 const URL_PANEL = location.origin + location.pathname;
+// Llegó escaneando el QR impreso de la estación (…/guardia/?e=SIMUB-01 → panel.html?pase=SIMUB-01).
+const PASE = 'simub-pase';
+{
+  const e = new URLSearchParams(location.search).get('pase');
+  if (e && /^[A-Za-z0-9-]{1,20}$/.test(e)) { try { sessionStorage.setItem(PASE, e.toUpperCase()); } catch { /* */ } history.replaceState(null, '', location.pathname); }
+}
+const pasePendiente = () => { try { return sessionStorage.getItem(PASE); } catch { return null; } };
+const quitarPase = () => { try { sessionStorage.removeItem(PASE); } catch { /* */ } };
 
 function pantallaAcceso(mensaje = '', ok = '') {
   limpiar();
@@ -150,17 +159,26 @@ function pantallaAcceso(mensaje = '', ok = '') {
   <main class="acceso"><form class="caja-acceso" id="form" autocomplete="off">
     <img src="${BASE}escudo-192.png" alt="" class="escudo-acc"><h1>Panel de la estación</h1>
     <p class="tenue">Bomberos SIMUB Voluntarios, A.C.</p>
-    <label>Correo<input type="email" id="correo" autocomplete="email" required></label>
+    ${pasePendiente() ? `<p class="ok-txt" role="status">Pase de lista en la estación ${esc(pasePendiente())}: entra para continuar.</p>` : ''}
+    <label>Usuario o número de elemento<input type="text" id="correo" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     ${campoClave('clave', 'Contraseña', 'current-password')}
     ${mensaje ? `<p class="error-txt" role="alert">${esc(mensaje)}</p>` : ''}
     ${ok ? `<p class="ok-txt" role="status">${esc(ok)}</p>` : ''}
     <button class="btn primario" type="submit">Entrar</button>
+    <button class="btn btn-huella" type="button" id="con-huella">Entrar con huella</button>
     <p class="tenue chica">¿Olvidaste tu contraseña? Pídela al Admin. Maestro: las contraseñas solo las asigna y cambia él.</p>
     <p class="tenue chica">¿Eres del personal y te dieron un código de alta? <a href="#" id="crear-cuenta">Crear mi cuenta</a></p>
     <p class="credito"><img src="${BASE}geoug.png" alt=""> GEO UG Developers</p>
   </form></main>`;
   activarVerClave();
   $('crear-cuenta').addEventListener('click', (e) => { e.preventDefault(); pantallaAlta(); });
+  $('con-huella').addEventListener('click', async () => {
+    const b = $<HTMLButtonElement>('con-huella'); b.disabled = true; b.textContent = 'Esperando tu huella…';
+    const usuario = $<HTMLInputElement>('correo').value.trim();
+    const r = await entrarConHuella(usuario);
+    if (!r.ok) { pantallaAcceso(r.mensaje); $<HTMLInputElement>('correo').value = usuario; return; }
+    avisarVentanas('sesion'); iniciar();
+  });
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const b = (e.target as HTMLFormElement).querySelector<HTMLButtonElement>('button[type=submit]')!; b.disabled = true; b.textContent = 'Verificando…';
@@ -175,8 +193,8 @@ function pantallaAlta(mensaje = '', datos: { correo?: string; codigo?: string } 
   limpiar();
   raiz.innerHTML = `<main class="acceso"><form class="caja-acceso" id="form-alta" autocomplete="off">
     <img src="${BASE}escudo-192.png" alt="" class="escudo-acc"><h1>Crear mi cuenta</h1>
-    <p class="tenue">Usa el correo con el que estás registrado en el personal de SIMUB y el código de alta que te entregó el Admin. Maestro.</p>
-    <label>Correo<input type="email" id="a-correo" autocomplete="email" required value="${esc(datos.correo ?? '')}"></label>
+    <p class="tenue">Usa tu número de elemento (o el correo con el que estás registrado) y el código de activación que te entregó el administrador.</p>
+    <label>Número de elemento o correo<input type="text" id="a-correo" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(datos.correo ?? '')}"></label>
     <label>Código de alta<input id="a-codigo" required placeholder="XXXXX-XXXXX" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" value="${esc(datos.codigo ?? '')}"></label>
     ${campoClave('a-clave1', 'Contraseña (mínimo 10 caracteres)', 'new-password')}${campoClave('a-clave2', 'Repítela', 'new-password')}
     ${mensaje ? `<p class="error-txt" role="alert">${esc(mensaje)}</p>` : ''}
@@ -194,7 +212,7 @@ function pantallaAlta(mensaje = '', datos: { correo?: string; codigo?: string } 
     const r = await crearCuenta(correo, codigo, c1);
     if (!r.ok) return pantallaAlta(r.mensaje, { correo, codigo });
     const ent = await entrar(correo, c1);
-    if (!ent.ok) return pantallaAcceso('', 'Cuenta creada. Ya puedes entrar con tu correo y tu contraseña.');
+    if (!ent.ok) return pantallaAcceso('', 'Cuenta creada. Ya puedes entrar con tu número (o correo) y tu contraseña.');
     avisarVentanas('sesion'); iniciar();
   });
 }
@@ -236,11 +254,25 @@ async function iniciar() {
       <button class="btn" id="salir">Salir</button></div></main>`;
     $('salir').addEventListener('click', salir); return;
   }
+  if (mio.suspendida) {
+    raiz.innerHTML = `<main class="acceso"><div class="caja-acceso"><h1>Cuenta suspendida</h1>
+      <p class="tenue">Tu cuenta está suspendida: no puedes entrar ni pasar lista. Habla con el administrador.</p>
+      <button class="btn" id="salir">Salir</button></div></main>`;
+    $('salir').addEventListener('click', salir); return;
+  }
+  const pase = pasePendiente();
+  if (pase && mio.rol !== 'campo') {
+    quitarPase();
+    return pantallaPase(raiz, pase, () => { document.body.classList.remove('modo-elemento'); location.hash = mio?.rol === 'elemento' ? '#e/inicio' : '#asistencia'; iniciar(); });
+  }
+  if (mio.rol === 'elemento') { ir(); return; }
   await arrancarSesion(data.session.user.id);
   ir();
   copiaAutomatica(ctx);
   if (mio.rol !== 'campo') ofrecerGuardia(ctx);
 }
+/** ¿La cuenta tiene esta sección del menú? (el servidor también lo revisa) */
+const permitida = (id: string) => !mio?.permisos || mio.super || mio.permisos.includes(id);
 async function salir() { limpiar(); await terminarSesion('cierre'); await dbp.auth.signOut(); mio = null; avisarVentanas('sesion'); history.replaceState(null, '', location.pathname); pantallaAcceso(); }
 
 // ---------------------------------------------------------------- marco
@@ -268,7 +300,7 @@ function marco(activa: string, titulo: string, sub: string, contenido: string, a
   <div class="marco">
     <aside class="lateral">
       <a class="logo" href="#mando"><img src="${BASE}escudo-192.png" alt=""><span><b>SIMUB</b><small>Panel de la estación</small></span></a>
-      <nav aria-label="Secciones">${SECCIONES.filter((s) => !s.roles || s.roles.includes(mio!.rol)).map((s) =>
+      <nav aria-label="Secciones">${SECCIONES.filter((s) => (!s.roles || s.roles.includes(mio!.rol)) && permitida(s.id)).map((s) =>
         `<a href="#${s.id}" class="${s.id === activa ? 'on' : ''}" ${s.id === activa ? 'aria-current="page"' : ''} ${s.ventana ? `target="${s.ventana}" title="Se abre en otra ventana: déjala en la segunda pantalla"` : ''}>${s.ic(18)}<span>${s.txt}</span><em id="n-${s.id}"></em></a>`).join('')}</nav>
       <div class="pie-lateral"><span class="chica">En turno</span><b>${esc(mio!.nombre || correo)}</b><span>${esc(mio!.cargo || ROL_TXT[mio!.rol])}</span>
         <button class="btn salir-lat tema-lat" id="tema-lat" aria-label="Cambiar a tema ${temaActual() === 'oscuro' ? 'claro' : 'oscuro'}">${IC_TEMA[temaActual() === 'oscuro' ? 'claro' : 'oscuro']} Tema ${temaActual() === 'oscuro' ? 'claro' : 'oscuro'}</button>
@@ -924,6 +956,15 @@ function ir() {
   limpiar();
   if (!mio) return;
   const [ruta, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  // Elemento: sólo su vista de celular (Inicio, Guardia, Herramientas, Perfil).
+  if (mio.rol === 'elemento') return vistaElemento(raiz, salir, ruta === 'e' ? arg : 'inicio');
+  document.body.classList.remove('modo-elemento');
+  const SEC_RUTA: Record<string, string> = { informe: 'informe', anual: 'informe', app: 'informe', captura: 'captura', parte: 'servicios', servicio: 'servicios', qr: 'asistencia', entrada: 'asistencia' };
+  const sec = SEC_RUTA[ruta] ?? ruta;
+  if (SECCIONES.some((x) => x.id === sec) && !permitida(sec)) {
+    const primera = SECCIONES.find((x) => (!x.roles || x.roles.includes(mio!.rol)) && permitida(x.id));
+    if (primera && primera.id !== sec) { location.replace(`#${primera.id}`); return; }
+  }
   if (mio.rol === 'campo' && !['campo', 'servicio', 'herramientas', 'mapa', 'unidades'].includes(ruta)) return vistaCampo(ctx);
   // Solo el Admin. Maestro: informes, voluntariado, control interno y ajustes.
   if (['informe', 'anual', 'app', 'voluntarios', 'control', 'ajustes'].includes(ruta) && mio.rol !== 'admin' && !mio.super) { location.replace('#mando'); return; }
