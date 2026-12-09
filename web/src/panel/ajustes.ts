@@ -131,15 +131,15 @@ const PINTORES: Record<string, Pintor> = {
     cont.innerHTML = `<section class="tarjeta"><div class="aj-barra"><h3>Personal y cuentas (${lista.length})</h3>
         <input type="search" id="el-q" placeholder="Buscar número o nombre" value="${esc(buscaEl)}"><button class="btn primario" id="el-nueva">${I.mas(16)} Nueva cuenta</button></div>
       <div class="chips-sel" id="el-fil">${FIL.map(([k, t, fn]) => `<button type="button" class="mchip ${filtroEl === k ? 'on' : ''}" data-fil="${k}">${t} <small>${lista.filter(fn).length}</small></button>`).join('')}</div>
-      <p class="tenue chica">Sólo el Admin. Maestro crea cuentas. Al crearla se genera un <b>código de activación</b> que entregas en persona: la persona entra con su número de elemento,
-        el código y una contraseña suya. <b>Código entregado</b>: falta que la persona cree su cuenta. <b>Huella pendiente</b>: la persona todavía no registra
+      <p class="tenue chica">Sólo el Admin. Maestro crea cuentas. Al crearla se genera un <b>código de activación</b> que entregas en persona: la persona crea su cuenta con el <b>correo</b> que registraste,
+        el código y una contraseña suya; después entra con su número de elemento. <b>Código entregado</b>: falta que la persona cree su cuenta. <b>Huella pendiente</b>: la persona todavía no registra
         la huella en su celular; no se aprueba aquí: queda activa sola en cuanto la registra (te llega un aviso por Telegram). Una cuenta puede tener varios tipos (p. ej. Cabinero + Elemento para pasar lista). El <b>Elemento</b> sólo ve su huella, su pase de lista y sus horas.</p>
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Núm.</th><th>Nombre</th><th>Tipo</th><th>Huella</th><th>Estado</th><th></th></tr></thead><tbody>
       ${vis.map((x) => `<tr class="${x.suspendida ? 'inactivo' : ''}"><td class="nw"><b>${esc(x.numero ?? '—')}</b></td>
         <td>${esc(x.nombre)}${x.guardia ? ` <small class="tenue">· guardia ${esc(x.guardia)}</small>` : ''}${x.permisos ? ' <em class="pill p-gris" title="Permisos a la medida">permisos</em>' : ''}</td>
         <td class="chica">${x.tipos.map((t) => esc(TIPO_TXT[t] ?? t)).join(' + ') || '—'}</td>
         <td>${x.huella ? '<em class="pill p-verde">Registrada</em>' : '<em class="pill p-dorado">Pendiente</em>'}</td><td>${estado(x)}</td>
-        <td class="nw aj-acc"><button class="btn chico" data-ed="${x.personal_id}">Editar</button></td></tr>`).join('') || '<tr><td colspan="6" class="tenue">Sin resultados.</td></tr>'}
+        <td class="nw aj-acc"><button class="btn chico" data-ed="${x.personal_id}">Editar</button>${x.user_id ? '' : ` <button class="btn chico rojo" data-borrar="${x.personal_id}" title="Borrar este registro o solicitud sin activar">Eliminar</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="tenue">Sin resultados.</td></tr>'}
       </tbody></table></div>
       <div class="fila-btn"><button class="btn" id="el-cartel">${I.lista(16)} Imprimir cartel del QR de pase de lista</button></div></section>`;
     const q$ = cont.querySelector<HTMLInputElement>('#el-q')!;
@@ -148,10 +148,10 @@ const PINTORES: Record<string, Pintor> = {
     cont.querySelector('#el-cartel')!.addEventListener('click', async () => {
       const aj = await dbp.rpc('asistencia_ajustes_leer'); imprimirCartel(String((aj.data as { estacion?: string } | null)?.estacion ?? 'SIMUB-01'));
     });
-    const mostrarCodigo = (r: { codigo: string; vence: string; usuario: string; nombre: string }) => {
+    const mostrarCodigo = (r: { codigo: string; vence: string; usuario: string; nombre: string; correo?: string | null }) => {
       cajon('Código de activación', `<div class="bloque"><p>Entrégalo en persona a <b>${esc(r.nombre)}</b>. Vale una sola vez, durante 7 días.</p>
         <p class="aj-codigo">${esc(r.codigo)}</p>
-        <p>En <b>app.simubgto.com.mx/panel</b> › «Crear mi cuenta», escribe su número de elemento <b>${esc(r.usuario)}</b> (o su correo), este código y una contraseña suya.
+        <p>En <b>app.simubgto.com.mx/panel</b> › «Crear mi cuenta», escribe el correo <b>${esc(r.correo ?? r.usuario)}</b>, este código y una contraseña suya.
           El código se puede escribir con o sin guion, en mayúsculas o minúsculas.</p>
         <p class="tenue chica">Este código no se vuelve a mostrar. Si se pierde, genera otro (el anterior deja de servir).</p></div>`);
     };
@@ -162,8 +162,8 @@ const PINTORES: Record<string, Pintor> = {
           <label>Guardia<input name="guardia" maxlength="20" placeholder="Ej. A, B, fin de semana" value="${esc(x?.guardia ?? '')}"></label></div>
         <label>Nombre completo<input name="nombre" required value="${esc(x?.nombre ?? '')}"></label>
         <div class="rejilla-2"><label>Celular<input name="celular" inputmode="tel" maxlength="15" value="${esc(x?.celular ?? '')}"></label>
-          <label>Correo <small class="tenue">(opcional)</small><input name="correo" type="email" maxlength="200" value="${esc(x?.correo ?? '')}" ${x?.user_id ? 'disabled title="Ya tiene cuenta: su correo no se cambia aquí"' : ''}></label></div>
-        <p class="tenue chica">Para crear su cuenta, la persona escribe su <b>número de elemento</b> (o este correo) y el código. Si no registras correo, el que ella escriba al crear su cuenta queda como su correo.</p>
+          <label>Correo<input name="correo" type="email" maxlength="200" ${x ? '' : 'required'} value="${esc(x?.correo ?? '')}" ${x?.user_id ? 'disabled title="Ya tiene cuenta: su correo no se cambia aquí"' : ''}></label></div>
+        <p class="tenue chica">El correo es el candado: para «Crear mi cuenta» la persona escribe <b>este correo</b> + el código de activación. Después entra con su número de elemento o su correo.</p>
         <fieldset class="aj-tipos"><legend>Tipo de cuenta <small>(puede ser más de uno)</small></legend>
           ${TIPOS.map(([k, t]) => `<label class="fila-check2"><input type="checkbox" name="tipo" value="${k}" ${tipos.has(k) ? 'checked' : ''} ${x?.superusuario ? 'disabled' : ''}> ${t}</label>`).join('')}</fieldset>
         <button class="btn primario">${x ? 'Guardar cambios' : 'Crear y generar código'}</button></form>
@@ -219,6 +219,11 @@ const PINTORES: Record<string, Pintor> = {
           async () => { await cuentaSuspender(x!.user_id!, true); c.aviso('Cuenta suspendida.'); refrescar(); }));
     };
     cont.querySelector('#el-nueva')!.addEventListener('click', () => form());
+    cont.querySelectorAll<HTMLButtonElement>('[data-borrar]').forEach((b) => b.addEventListener('click', () => {
+      const x = lista.find((y) => y.personal_id === +b.dataset.borrar!); if (!x) return;
+      confirmar('Eliminar registro', `¿Eliminar la solicitud de <b>${esc(x.nombre)}</b>${x.numero ? ` (núm. ${esc(x.numero)})` : ''}? Todavía no activa su cuenta: su código deja de servir y puedes darla de alta otra vez.`,
+        'Sí, eliminar', async () => { await cuentaBorrarPendiente(x.personal_id); c.aviso('Registro eliminado.'); refrescar(); });
+    }));
     cont.querySelectorAll<HTMLButtonElement>('[data-ed]').forEach((b) => b.addEventListener('click', () => form(lista.find((x) => x.personal_id === +b.dataset.ed!))));
   },
 

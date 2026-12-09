@@ -1,7 +1,6 @@
--- Alta más sencilla: el CÓDIGO identifica a la persona.
---  · Escribe su número de elemento o su correo + el código (con o sin guion, mayúsculas o minúsculas).
---  · Si el Admin. no registró correo, el correo que la persona escriba queda como su correo de la cuenta.
---  · Si el Admin. sí registró número o correo, lo escrito debe coincidir con alguno de los dos.
+-- Alta: el Admin. registra el CORREO de la persona al crear la cuenta; al «Crear mi cuenta» la persona escribe
+-- ese mismo correo + el código (con o sin guion, mayúsculas o minúsculas). Correo + código = candado.
+-- Registros viejos sin correo: su número de elemento + código.
 alter table personal add column if not exists email text;
 
 create or replace function _alta_validar(p_email text, p_codigo text) returns jsonb
@@ -21,14 +20,10 @@ begin
   select * into p from personal where id = a.personal_id and activo;
   if p.id is null then return jsonb_build_object('ok', false); end if;
   if exists (select 1 from miembros_panel where personal_id = p.id) then return jsonb_build_object('ok', false, 'motivo', 'ya_tiene_cuenta'); end if;
-  if lower(trim(coalesce(p.email, ''))) = u or (p.numero is not null and lower(p.numero) = u) then
+  -- El candado es el CORREO que registró el Admin. + el código. Sólo los registros sin correo (anteriores) usan el número.
+  if (coalesce(p.email, '') <> '' and lower(trim(p.email)) = u)
+     or (coalesce(p.email, '') = '' and p.numero is not null and lower(p.numero) = u) then
     return jsonb_build_object('ok', true, 'personal_id', p.id, 'nombre', p.nombre, 'cargo', p.cargo, 'rol', a.rol, 'correo', _correo_cuenta(p));
-  end if;
-  -- Sin correo registrado: el que escriba queda como el correo de su cuenta (si nadie más lo usa).
-  if coalesce(p.email, '') = '' and es_correo
-     and not exists (select 1 from auth.users where lower(email) = u)
-     and not exists (select 1 from personal where lower(trim(email)) = u) then
-    return jsonb_build_object('ok', true, 'personal_id', p.id, 'nombre', p.nombre, 'cargo', p.cargo, 'rol', a.rol, 'correo', u);
   end if;
   update altas_pendientes set intentos = intentos + 1 where personal_id = p.id;
   return jsonb_build_object('ok', false, 'motivo', case when es_correo then 'correo_distinto' else 'numero_distinto' end);
@@ -65,7 +60,7 @@ begin
   select array_agg(distinct x) into t from unnest(coalesce(p_tipos, '{}')) x where x in ('elemento', 'cabinero', 'coordinador', 'admin');
   if coalesce(trim(p_nombre), '') = '' or t is null then raise exception 'datos'; end if;
   if num is not null and num !~ '^[A-Z0-9-]{1,12}$' then raise exception 'numero'; end if;
-  if cor is not null and cor !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'correo'; end if;
+  if (cor is null and p_personal is null) or (cor is not null and cor !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then raise exception 'correo'; end if;
   if num is not null and exists (select 1 from personal where upper(numero) = num and id is distinct from id_) then raise exception 'numero_repetido'; end if;
   if cor is not null and exists (select 1 from personal where lower(trim(email)) = cor and id is distinct from id_) then raise exception 'correo_repetido'; end if;
   if id_ is null then
@@ -139,3 +134,24 @@ begin
 end $$;
 revoke execute on function cuenta_borrar_pendiente(int), cuenta_cancelar_codigo(int) from public, anon;
 grant execute on function cuenta_borrar_pendiente(int), cuenta_cancelar_codigo(int) to authenticated;
+
+-- El código se muestra junto con el correo que es su candado.
+create or replace function cuenta_codigo(p_personal int) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare p personal; c text; alfabeto text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; b bytea := gen_random_bytes(10);
+begin
+  if not (es_admin() or es_super()) then raise exception 'solo_admin' using errcode = '42501'; end if;
+  select * into p from personal where id = p_personal;
+  if p.id is null or not p.activo then raise exception 'no_existe'; end if;
+  if p.numero is null and coalesce(p.email, '') !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'sin_usuario'; end if;
+  if exists (select 1 from miembros_panel where personal_id = p.id) then raise exception 'ya_tiene_cuenta'; end if;
+  if cardinality(p.tipos) = 0 then raise exception 'sin_tipo'; end if;
+  c := ''; for i in 0..9 loop c := c || substr(alfabeto, 1 + (get_byte(b, i) % 32), 1); end loop;
+  insert into altas_pendientes (personal_id, rol, codigo_hash, vence, creado_por)
+    values (p.id, _rol_de_tipos(p.tipos), encode(digest(c, 'sha256'), 'hex'), now() + interval '7 days', quien_soy())
+    on conflict (personal_id) do update set rol = excluded.rol, codigo_hash = excluded.codigo_hash, vence = excluded.vence, intentos = 0,
+      creado_por = excluded.creado_por, creado_en = now();
+  perform auditar('alta_codigo', 'personal', p.id::text, jsonb_build_object('nombre', p.nombre, 'tipos', p.tipos));
+  return jsonb_build_object('codigo', substr(c, 1, 5) || '-' || substr(c, 6, 5), 'vence', now() + interval '7 days',
+    'usuario', coalesce(p.numero, p.email), 'nombre', p.nombre, 'correo', nullif(p.email, ''));
+end $$;

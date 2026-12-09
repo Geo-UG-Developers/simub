@@ -559,21 +559,25 @@ do $$ declare r jsonb; pid int; uel uuid := '99999999-9999-4999-8999-99999999999
   insert into config_publica (clave, valor) values ('sitio', '{"coordenadas": "20.975838760284812, -101.28529094952496"}')
     on conflict (clave) do update set valor = config_publica.valor || excluded.valor;
   perform pg_temp.como('44444444-4444-4444-8444-444444444444');
-  begin perform cuenta_guardar(null, '101', 'Elemento Uno', '4731112233', 'A', '{elemento}'); raise exception 'FALLÓ: cabinero creó cuenta';
+  begin perform cuenta_guardar(null, '101', 'Elemento Uno', '4731112233', 'A', '{elemento}', 'uno@simub.mx'); raise exception 'FALLÓ: cabinero creó cuenta';
   exception when others then perform pg_temp.ok(sqlerrm = 'solo_admin', 'sólo el Admin. crea cuentas'); end;
   perform pg_temp.como('66666666-6666-4666-8666-666666666666');
-  pid := (cuenta_guardar(null, '101', 'Elemento Uno', '473 111 2233', 'A', '{elemento,otro}')->>'personal_id')::int;
+  begin perform cuenta_guardar(null, '100', 'Sin Correo', null, 'A', '{elemento}'); raise exception 'FALLÓ: cuenta sin correo';
+  exception when others then perform pg_temp.ok(sqlerrm = 'correo', 'la cuenta nueva pide correo'); end;
+  pid := (cuenta_guardar(null, '101', 'Elemento Uno', '473 111 2233', 'A', '{elemento,otro}', 'Uno@Simub.mx')->>'personal_id')::int;
   perform pg_temp.ok((select tipos = '{elemento}' and telefono = '4731112233' from personal where id = pid), 'alta de elemento con número, celular y tipo');
-  begin perform cuenta_guardar(null, '101', 'Repetido', null, null, '{elemento}'); raise exception 'FALLÓ: número repetido';
+  begin perform cuenta_guardar(null, '101', 'Repetido', null, null, '{elemento}', 'rep@simub.mx'); raise exception 'FALLÓ: número repetido';
   exception when others then perform pg_temp.ok(sqlerrm = 'numero_repetido', 'el número de elemento no se repite'); end;
   r := cuenta_codigo(pid);
   perform pg_temp.ok(r->>'usuario' = '101' and length(r->>'codigo') = 11, 'código de activación por número de elemento');
   v := _alta_validar('101', r->>'codigo');
-  perform pg_temp.ok((v->>'ok')::boolean and v->>'correo' = 'e101@cuentas.simubgto.com.mx' and v->>'rol' = 'elemento', 'el código valida con el número');
+  perform pg_temp.ok(not (v->>'ok')::boolean, 'con correo registrado, el número no basta para crear la cuenta');
+  v := _alta_validar('uno@simub.mx', r->>'codigo');
+  perform pg_temp.ok((v->>'ok')::boolean and v->>'correo' = 'uno@simub.mx' and v->>'rol' = 'elemento', 'correo registrado + código = candado');
   insert into auth.users (id, email) values (uel, v->>'correo');
   perform _alta_completar(uel, pid);
   perform pg_temp.ok((select rol = 'elemento' and tipos = '{elemento}' from miembros_panel where user_id = uel), 'cuenta Elemento creada');
-  perform pg_temp.ok(_usuario_acceso('101')->>'correo' = 'e101@cuentas.simubgto.com.mx', 'entra con su número de elemento');
+  perform pg_temp.ok(_usuario_acceso('101')->>'correo' = 'uno@simub.mx', 'entra con su número de elemento');
   -- un Elemento no es personal del panel: no ve reportes, personal ni horas ajenas
   perform pg_temp.como(uel);
   perform pg_temp.ok(mi_rol() is null and not puede_ver_asistencia(), 'el Elemento no tiene rol de panel');
@@ -646,12 +650,15 @@ end $$;
 -- 23. Alta por código: el código identifica a la persona; correo opcional
 do $$ declare pid int; pid2 int; r jsonb; v jsonb; begin
   perform pg_temp.como('66666666-6666-4666-8666-666666666666');
-  pid := (cuenta_guardar(null, '202', 'Elemento Dos', null, 'A', '{elemento}')->>'personal_id')::int;
+  pid := (cuenta_guardar(null, '202', 'Elemento Dos', null, 'A', '{elemento}', 'dos@simub.mx')->>'personal_id')::int;
   r := cuenta_codigo(pid);
-  v := _alta_validar('nuevo.elemento@gmail.com', lower(replace(r->>'codigo', '-', '')));
-  perform pg_temp.ok((v->>'ok')::boolean and v->>'correo' = 'nuevo.elemento@gmail.com', 'sin correo registrado: el que escribe queda como su correo (código sin guion y en minúsculas)');
-  v := _alta_validar('202', ' ' || (r->>'codigo') || ' ');
-  perform pg_temp.ok((v->>'ok')::boolean, 'también vale con su número de elemento');
+  v := _alta_validar(' DOS@simub.mx ', lower(replace(r->>'codigo', '-', '')));
+  perform pg_temp.ok((v->>'ok')::boolean, 'código sin guion y en minúsculas también vale');
+  update personal set email = null where id = pid;
+  v := _alta_validar('202', r->>'codigo');
+  perform pg_temp.ok((v->>'ok')::boolean, 'registro viejo sin correo: vale con su número');
+  v := _alta_validar('cualquiera@gmail.com', r->>'codigo');
+  perform pg_temp.ok(not (v->>'ok')::boolean, 'un correo cualquiera no abre la cuenta');
   pid2 := (cuenta_guardar(null, '203', 'Elemento Tres', null, 'B', '{elemento}', 'tres@simub.mx')->>'personal_id')::int;
   r := cuenta_codigo(pid2);
   v := _alta_validar('otro@gmail.com', r->>'codigo');

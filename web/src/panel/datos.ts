@@ -231,8 +231,8 @@ export async function crearCuenta(email: string, codigo: string, clave: string):
   const M: Record<string, string> = {
     no_coincide: 'Ese código no existe. Revísalo con el administrador (se escribe como aparece, con o sin guion, en mayúsculas o minúsculas).',
     vencido: 'Ese código ya venció o se usó con demasiados intentos. Pide al administrador que genere otro.',
-    correo_distinto: 'El código es correcto, pero ese correo no es el que registró el administrador. Escribe tu número de elemento o el correo registrado.',
-    numero_distinto: 'El código es correcto, pero ese número de elemento no coincide. Revisa el número o escribe tu correo.',
+    correo_distinto: 'El código es correcto, pero ese correo no es el que registró el administrador. Escribe exactamente ese correo.',
+    numero_distinto: 'El código es correcto: ahora escribe el correo que registró el administrador (no el número).',
     ya_existe: 'Ya tienes cuenta. Entra con tu contraseña o pide ayuda al Admin. Maestro.',
     clave: 'La contraseña debe tener al menos 10 caracteres.',
     datos: 'Revisa tu número de elemento (o correo) y el código (formato XXXXX-XXXXX).',
