@@ -660,7 +660,13 @@ do $$ declare pid int; pid2 int; r jsonb; v jsonb; begin
   perform pg_temp.ok((v->>'ok')::boolean and v->>'correo' = 'tres@simub.mx', 'el correo registrado sí vale');
   v := _alta_validar('202', 'AAAAA-BBBBB');
   perform pg_temp.ok(not (v->>'ok')::boolean and v->>'motivo' is null, 'código inexistente');
-  begin perform cuenta_guardar(null, '204', 'Otro', null, null, '{elemento}', 'tres@simub.mx'); raise exception 'FALLÓ: correo repetido';
+  perform cuenta_cancelar_codigo(pid2);
+  perform pg_temp.ok(not ((_alta_validar('tres@simub.mx', r->>'codigo'))->>'ok')::boolean, 'código cancelado ya no sirve');
+  perform cuenta_borrar_pendiente(pid2);
+  perform pg_temp.ok(not exists (select 1 from personal where id = pid2), 'registro pendiente borrado');
+  begin perform cuenta_borrar_pendiente((select personal_id from miembros_panel where user_id = '99999999-9999-4999-8999-999999999991')); raise exception 'FALLÓ: borró cuenta activa';
+  exception when others then perform pg_temp.ok(sqlerrm = 'ya_tiene_cuenta', 'una cuenta activa no se borra como pendiente'); end;
+  begin perform cuenta_guardar(null, '204', 'Otro', null, null, '{elemento}', 'cuatro@simub.mx'); perform cuenta_guardar(null, '205', 'Otro2', null, null, '{elemento}', 'cuatro@simub.mx'); raise exception 'FALLÓ: correo repetido';
   exception when others then perform pg_temp.ok(sqlerrm = 'correo_repetido', 'el correo no se repite'); end;
 end $$;
 

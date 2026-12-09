@@ -107,3 +107,35 @@ language sql stable security definer set search_path = public, extensions as $$
   from personal p left join miembros_panel m on m.personal_id = p.id
   where p.activo and (cardinality(p.tipos) > 0 or m.user_id is not null) and (es_admin() or es_super())
 $$;
+
+-- Borrar un registro que todavía NO tiene cuenta (se equivocaron al darlo de alta): se borra la persona y su código.
+-- Las cuentas ya activadas no se borran aquí: se suspenden o se les restablece la huella.
+create or replace function cuenta_borrar_pendiente(p_personal int) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare p personal;
+begin
+  if not (es_admin() or es_super()) then raise exception 'solo_admin' using errcode = '42501'; end if;
+  select * into p from personal where id = p_personal;
+  if p.id is null then raise exception 'no_existe'; end if;
+  if exists (select 1 from miembros_panel where personal_id = p.id) then raise exception 'ya_tiene_cuenta'; end if;
+  delete from altas_pendientes where personal_id = p.id;
+  begin
+    delete from personal where id = p.id;
+  exception when foreign_key_violation then
+    update personal set activo = false, tipos = '{}', numero = null where id = p.id;   -- aparece en registros viejos: se da de baja
+  end;
+  perform auditar('cuenta_pendiente_borrada', 'personal', p.id::text, jsonb_build_object('nombre', p.nombre, 'numero', p.numero));
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Cancelar el código vigente (se entregó mal o se perdió). Después se puede generar otro.
+create or replace function cuenta_cancelar_codigo(p_personal int) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not (es_admin() or es_super()) then raise exception 'solo_admin' using errcode = '42501'; end if;
+  delete from altas_pendientes where personal_id = p_personal;
+  perform auditar('alta_codigo_cancelado', 'personal', p_personal::text, '{}'::jsonb);
+  return jsonb_build_object('ok', true);
+end $$;
+revoke execute on function cuenta_borrar_pendiente(int), cuenta_cancelar_codigo(int) from public, anon;
+grant execute on function cuenta_borrar_pendiente(int), cuenta_cancelar_codigo(int) to authenticated;

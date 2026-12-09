@@ -322,3 +322,5 @@ export const cuentaCodigo = (id: number) => rpc<{ codigo: string; vence: string;
 export const cuentaSuspender = (user: string, si: boolean) => rpc('cuenta_suspender', { p_user: user, p_suspender: si });
 export const cuentaPermisos = (user: string, permisos: string[] | null) => rpc('cuenta_permisos', { p_user: user, p_permisos: permisos });
 export const huellaRestablecer = (user: string) => rpc('huella_restablecer', { p_user: user });
+export const cuentaBorrarPendiente = (id: number) => rpc('cuenta_borrar_pendiente', { p_personal: id });
+export const cuentaCancelarCodigo = (id: number) => rpc('cuenta_cancelar_codigo', { p_personal: id });

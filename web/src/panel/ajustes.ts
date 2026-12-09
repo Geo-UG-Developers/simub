@@ -4,7 +4,7 @@ import { I } from '../iconos';
 import {
   accion, actualizar, borrarCuenta, borrarPersona, codigos, cuentas, dbp, desbloquearAcceso, guardarConfig, guardarCuenta, insertar, invitarGrupo,
   miembrosGrupos, oficiales, tabla, type Cuenta, type MiembroGrupo, type Oficial,
-  cuentaCodigo, cuentaGuardar, cuentaPermisos, cuentasPersonal, cuentaSuspender, huellaRestablecer, type CuentaPersonal,
+  cuentaBorrarPendiente, cuentaCancelarCodigo, cuentaCodigo, cuentaGuardar, cuentaPermisos, cuentasPersonal, cuentaSuspender, huellaRestablecer, type CuentaPersonal,
 } from './datos';
 import { imprimirCartel } from './elemento';
 import { activarImportar, tarjetaImportar, type Ctx } from './mando';
@@ -132,7 +132,8 @@ const PINTORES: Record<string, Pintor> = {
         <input type="search" id="el-q" placeholder="Buscar número o nombre" value="${esc(buscaEl)}"><button class="btn primario" id="el-nueva">${I.mas(16)} Nueva cuenta</button></div>
       <div class="chips-sel" id="el-fil">${FIL.map(([k, t, fn]) => `<button type="button" class="mchip ${filtroEl === k ? 'on' : ''}" data-fil="${k}">${t} <small>${lista.filter(fn).length}</small></button>`).join('')}</div>
       <p class="tenue chica">Sólo el Admin. Maestro crea cuentas. Al crearla se genera un <b>código de activación</b> que entregas en persona: la persona entra con su número de elemento,
-        el código y una contraseña suya. Una cuenta puede tener varios tipos (p. ej. Cabinero + Elemento para pasar lista). El <b>Elemento</b> sólo ve su huella, su pase de lista y sus horas.</p>
+        el código y una contraseña suya. <b>Código entregado</b>: falta que la persona cree su cuenta. <b>Huella pendiente</b>: la persona todavía no registra
+        la huella en su celular; no se aprueba aquí: queda activa sola en cuanto la registra (te llega un aviso por Telegram). Una cuenta puede tener varios tipos (p. ej. Cabinero + Elemento para pasar lista). El <b>Elemento</b> sólo ve su huella, su pase de lista y sus horas.</p>
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Núm.</th><th>Nombre</th><th>Tipo</th><th>Huella</th><th>Estado</th><th></th></tr></thead><tbody>
       ${vis.map((x) => `<tr class="${x.suspendida ? 'inactivo' : ''}"><td class="nw"><b>${esc(x.numero ?? '—')}</b></td>
         <td>${esc(x.nombre)}${x.guardia ? ` <small class="tenue">· guardia ${esc(x.guardia)}</small>` : ''}${x.permisos ? ' <em class="pill p-gris" title="Permisos a la medida">permisos</em>' : ''}</td>
@@ -175,7 +176,15 @@ const PINTORES: Record<string, Pintor> = {
           <button class="btn ${x.suspendida ? '' : 'rojo'}" type="button" id="el-susp">${x.suspendida ? 'Reactivar cuenta' : 'Suspender cuenta'}</button></div>
           <p class="tenue chica">Restablecer huella: para cuando cambia de celular; registrará la nueva la próxima vez. Suspender: no puede entrar ni pasar lista; sus registros se conservan.</p></div>` : ''}
         ${x && !x.user_id ? `<div class="bloque"><h3>Activación</h3><p class="tenue chica">${x.codigo_vence ? `Hay un código vigente hasta el ${fecha(x.codigo_vence)}.` : 'Todavía no tiene código.'}</p>
-          <button class="btn" type="button" id="el-codigo">${x.codigo_vence ? 'Generar otro código' : 'Generar código de activación'}</button></div>` : ''}`);
+          <div class="fila-btn"><button class="btn" type="button" id="el-codigo">${x.codigo_vence ? 'Generar otro código' : 'Generar código de activación'}</button>
+            ${x.codigo_vence ? '<button class="btn" type="button" id="el-cancelar">Cancelar código</button>' : ''}
+            <button class="btn rojo" type="button" id="el-borrar">Borrar registro</button></div>
+          <p class="tenue chica">«Borrar registro» quita a esta persona de la lista (por ejemplo, si se capturó mal). Como todavía no activa su cuenta, no se pierde nada; puedes darla de alta otra vez.</p></div>` : ''}`);
+      f.querySelector('#el-cancelar')?.addEventListener('click', async () => {
+        try { await cuentaCancelarCodigo(x!.personal_id); c.aviso('Código cancelado: ya no sirve.'); cerrar(); refrescar(); } catch { c.aviso('No se pudo cancelar el código.', true); }
+      });
+      f.querySelector('#el-borrar')?.addEventListener('click', () => confirmar('Borrar registro', `¿Borrar a <b>${esc(x!.nombre)}</b> de Personal y cuentas? Todavía no tiene cuenta activa; su código deja de servir.`,
+        'Sí, borrar', async () => { await cuentaBorrarPendiente(x!.personal_id); cerrar(); c.aviso('Registro borrado.'); refrescar(); }));
       const fm = f.querySelector('form')!;
       fm.addEventListener('submit', async (e) => {
         e.preventDefault();
