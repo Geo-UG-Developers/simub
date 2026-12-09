@@ -195,7 +195,8 @@ function pantallaAlta(mensaje = '', datos: { correo?: string; codigo?: string } 
   limpiar();
   raiz.innerHTML = `<main class="acceso"><form class="caja-acceso" id="form-alta" autocomplete="off">
     <img src="${BASE}escudo-192.png" alt="" class="escudo-acc"><h1>Crear mi cuenta</h1>
-    <p class="tenue">Usa tu número de elemento (o el correo con el que estás registrado) y el código de activación que te entregó el administrador.</p>
+    <p class="tenue">Escribe tu número de elemento o tu correo y el código de activación que te entregó el administrador (con o sin guion).
+      Si el administrador no registró tu correo, el que escribas aquí quedará como el correo de tu cuenta.</p>
     <label>Número de elemento o correo<input type="text" id="a-correo" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(datos.correo ?? '')}"></label>
     <label>Código de alta<input id="a-codigo" required placeholder="XXXXX-XXXXX" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" value="${esc(datos.codigo ?? '')}"></label>
     ${campoClave('a-clave1', 'Contraseña (mínimo 10 caracteres)', 'new-password')}${campoClave('a-clave2', 'Repítela', 'new-password')}

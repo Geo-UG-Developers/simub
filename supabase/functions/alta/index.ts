@@ -17,7 +17,8 @@ Deno.serve(async (req) => {
   const { data: v, error: e1 } = await db.rpc('_alta_validar', { p_email: usuario, p_codigo: codigo });
   if (e1) return json({ error: 'servidor' }, 500);
   // Mismo mensaje si el correo no existe o el código no coincide: no se revela quién es del personal.
-  if (!v?.ok) return json({ error: v?.motivo === 'ya_tiene_cuenta' ? 'ya_existe' : 'no_coincide' }, 401);
+  if (!v?.ok) return json({ error: v?.motivo === 'ya_tiene_cuenta' ? 'ya_existe'
+    : ['vencido', 'correo_distinto', 'numero_distinto'].includes(v?.motivo) ? v.motivo : 'no_coincide' }, 401);
 
   const email = String(v.correo ?? usuario);   // a quien sólo tiene número se le asigna un usuario interno
   const { data: nu, error: e2 } = await db.auth.admin.createUser({ email, password, email_confirm: true });

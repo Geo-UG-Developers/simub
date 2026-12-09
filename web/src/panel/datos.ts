@@ -229,7 +229,10 @@ export async function crearCuenta(email: string, codigo: string, clave: string):
   const j = await r.json().catch(() => ({}));
   if (r.ok && j.ok) return { ok: true };
   const M: Record<string, string> = {
-    no_coincide: 'El usuario y el código no coinciden, o el código ya venció. Revisa los dos o pide un código nuevo al Admin. Maestro.',
+    no_coincide: 'Ese código no existe. Revísalo con el administrador (se escribe como aparece, con o sin guion, en mayúsculas o minúsculas).',
+    vencido: 'Ese código ya venció o se usó con demasiados intentos. Pide al administrador que genere otro.',
+    correo_distinto: 'El código es correcto, pero ese correo no es el que registró el administrador. Escribe tu número de elemento o el correo registrado.',
+    numero_distinto: 'El código es correcto, pero ese número de elemento no coincide. Revisa el número o escribe tu correo.',
     ya_existe: 'Ya tienes cuenta. Entra con tu contraseña o pide ayuda al Admin. Maestro.',
     clave: 'La contraseña debe tener al menos 10 caracteres.',
     datos: 'Revisa tu número de elemento (o correo) y el código (formato XXXXX-XXXXX).',
@@ -308,13 +311,13 @@ export async function entrarConHuella(usuario: string): Promise<{ ok: true } | {
 
 // ---------------------------------------------------------------- Personal y cuentas (Admin. Maestro)
 export interface CuentaPersonal {
-  personal_id: number; numero: string | null; nombre: string; celular: string | null; guardia: string | null; cargo: string | null;
+  personal_id: number; numero: string | null; nombre: string; celular: string | null; guardia: string | null; cargo: string | null; correo: string | null;
   tipos: string[]; user_id: string | null; rol: Rol | null; superusuario: boolean; permisos: string[] | null; permisos_base: string[];
   huella: boolean; suspendida: boolean; codigo_vence: string | null; ultimo_acceso: string | null;
 }
 export const cuentasPersonal = () => rpc<CuentaPersonal[]>('cuentas_personal');
-export const cuentaGuardar = (id: number | null, d: { numero: string; nombre: string; celular: string; guardia: string; tipos: string[] }) =>
-  rpc<{ personal_id: number; tiene_cuenta: boolean }>('cuenta_guardar', { p_personal: id, p_numero: d.numero, p_nombre: d.nombre, p_celular: d.celular, p_guardia: d.guardia, p_tipos: d.tipos });
+export const cuentaGuardar = (id: number | null, d: { numero: string; nombre: string; celular: string; guardia: string; tipos: string[]; correo: string }) =>
+  rpc<{ personal_id: number; tiene_cuenta: boolean }>('cuenta_guardar', { p_personal: id, p_numero: d.numero, p_nombre: d.nombre, p_celular: d.celular, p_guardia: d.guardia, p_tipos: d.tipos, p_correo: d.correo || null });
 export const cuentaCodigo = (id: number) => rpc<{ codigo: string; vence: string; usuario: string; nombre: string }>('cuenta_codigo', { p_personal: id });
 export const cuentaSuspender = (user: string, si: boolean) => rpc('cuenta_suspender', { p_user: user, p_suspender: si });
 export const cuentaPermisos = (user: string, permisos: string[] | null) => rpc('cuenta_permisos', { p_user: user, p_permisos: permisos });

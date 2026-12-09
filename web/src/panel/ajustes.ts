@@ -150,7 +150,8 @@ const PINTORES: Record<string, Pintor> = {
     const mostrarCodigo = (r: { codigo: string; vence: string; usuario: string; nombre: string }) => {
       cajon('Código de activación', `<div class="bloque"><p>Entrégalo en persona a <b>${esc(r.nombre)}</b>. Vale una sola vez, durante 7 días.</p>
         <p class="aj-codigo">${esc(r.codigo)}</p>
-        <p>Usuario: <b>${esc(r.usuario)}</b>. En el panel: «¿Te dieron un código de alta? Crear mi cuenta».</p>
+        <p>En <b>app.simubgto.com.mx/panel</b> › «Crear mi cuenta», escribe su número de elemento <b>${esc(r.usuario)}</b> (o su correo), este código y una contraseña suya.
+          El código se puede escribir con o sin guion, en mayúsculas o minúsculas.</p>
         <p class="tenue chica">Este código no se vuelve a mostrar. Si se pierde, genera otro (el anterior deja de servir).</p></div>`);
     };
     const form = (x?: CuentaPersonal) => {
@@ -159,7 +160,9 @@ const PINTORES: Record<string, Pintor> = {
         <div class="rejilla-2"><label>Número de elemento<input name="numero" required maxlength="12" pattern="[A-Za-z0-9-]{1,12}" value="${esc(x?.numero ?? '')}"></label>
           <label>Guardia<input name="guardia" maxlength="20" placeholder="Ej. A, B, fin de semana" value="${esc(x?.guardia ?? '')}"></label></div>
         <label>Nombre completo<input name="nombre" required value="${esc(x?.nombre ?? '')}"></label>
-        <label>Celular<input name="celular" inputmode="tel" maxlength="15" value="${esc(x?.celular ?? '')}"></label>
+        <div class="rejilla-2"><label>Celular<input name="celular" inputmode="tel" maxlength="15" value="${esc(x?.celular ?? '')}"></label>
+          <label>Correo <small class="tenue">(opcional)</small><input name="correo" type="email" maxlength="200" value="${esc(x?.correo ?? '')}" ${x?.user_id ? 'disabled title="Ya tiene cuenta: su correo no se cambia aquí"' : ''}></label></div>
+        <p class="tenue chica">Para crear su cuenta, la persona escribe su <b>número de elemento</b> (o este correo) y el código. Si no registras correo, el que ella escriba al crear su cuenta queda como su correo.</p>
         <fieldset class="aj-tipos"><legend>Tipo de cuenta <small>(puede ser más de uno)</small></legend>
           ${TIPOS.map(([k, t]) => `<label class="fila-check2"><input type="checkbox" name="tipo" value="${k}" ${tipos.has(k) ? 'checked' : ''} ${x?.superusuario ? 'disabled' : ''}> ${t}</label>`).join('')}</fieldset>
         <button class="btn primario">${x ? 'Guardar cambios' : 'Crear y generar código'}</button></form>
@@ -180,12 +183,12 @@ const PINTORES: Record<string, Pintor> = {
         if (!t.length) { c.aviso('Marca al menos un tipo de cuenta.', true); return; }
         const b = fm.querySelector<HTMLButtonElement>('button.primario')!; b.disabled = true;
         try {
-          const r = await cuentaGuardar(x?.personal_id ?? null, { numero: String(d.get('numero')), nombre: String(d.get('nombre')), celular: String(d.get('celular') ?? ''), guardia: String(d.get('guardia') ?? ''), tipos: t });
+          const r = await cuentaGuardar(x?.personal_id ?? null, { numero: String(d.get('numero')), nombre: String(d.get('nombre')), celular: String(d.get('celular') ?? ''), guardia: String(d.get('guardia') ?? ''), tipos: t, correo: String(d.get('correo') ?? '') });
           cerrar(); refrescar();
           if (!x) mostrarCodigo(await cuentaCodigo(r.personal_id)); else c.aviso('Cambios guardados.');
         } catch (err) {
           const m = (err as Error).message;
-          c.aviso(/numero_repetido/.test(m) ? 'Ese número de elemento ya existe.' : /numero/.test(m) ? 'El número sólo lleva letras, números o guion (hasta 12).' : /protegida/.test(m) ? 'Esa cuenta no se puede cambiar.' : 'No se pudo guardar.', true);
+          c.aviso(/numero_repetido/.test(m) ? 'Ese número de elemento ya existe.' : /correo_repetido/.test(m) ? 'Ese correo ya lo tiene otra persona.' : /correo/.test(m) ? 'Revisa el correo.' : /numero/.test(m) ? 'El número sólo lleva letras, números o guion (hasta 12).' : /protegida/.test(m) ? 'Esa cuenta no se puede cambiar.' : 'No se pudo guardar.', true);
           b.disabled = false;
         }
       });

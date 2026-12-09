@@ -643,4 +643,25 @@ do $$ declare r jsonb; pid int; uel uuid := '99999999-9999-4999-8999-99999999999
   perform set_config('request.path', '', false);
 end $$;
 
+-- 23. Alta por código: el código identifica a la persona; correo opcional
+do $$ declare pid int; pid2 int; r jsonb; v jsonb; begin
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  pid := (cuenta_guardar(null, '202', 'Elemento Dos', null, 'A', '{elemento}')->>'personal_id')::int;
+  r := cuenta_codigo(pid);
+  v := _alta_validar('nuevo.elemento@gmail.com', lower(replace(r->>'codigo', '-', '')));
+  perform pg_temp.ok((v->>'ok')::boolean and v->>'correo' = 'nuevo.elemento@gmail.com', 'sin correo registrado: el que escribe queda como su correo (código sin guion y en minúsculas)');
+  v := _alta_validar('202', ' ' || (r->>'codigo') || ' ');
+  perform pg_temp.ok((v->>'ok')::boolean, 'también vale con su número de elemento');
+  pid2 := (cuenta_guardar(null, '203', 'Elemento Tres', null, 'B', '{elemento}', 'tres@simub.mx')->>'personal_id')::int;
+  r := cuenta_codigo(pid2);
+  v := _alta_validar('otro@gmail.com', r->>'codigo');
+  perform pg_temp.ok(not (v->>'ok')::boolean and v->>'motivo' = 'correo_distinto', 'con correo registrado, otro correo no vale');
+  v := _alta_validar('TRES@simub.mx', r->>'codigo');
+  perform pg_temp.ok((v->>'ok')::boolean and v->>'correo' = 'tres@simub.mx', 'el correo registrado sí vale');
+  v := _alta_validar('202', 'AAAAA-BBBBB');
+  perform pg_temp.ok(not (v->>'ok')::boolean and v->>'motivo' is null, 'código inexistente');
+  begin perform cuenta_guardar(null, '204', 'Otro', null, null, '{elemento}', 'tres@simub.mx'); raise exception 'FALLÓ: correo repetido';
+  exception when others then perform pg_temp.ok(sqlerrm = 'correo_repetido', 'el correo no se repite'); end;
+end $$;
+
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'
