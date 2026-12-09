@@ -173,8 +173,10 @@ const PINTORES: Record<string, Pintor> = {
           <div class="fila-btn"><button class="btn" type="button" id="el-perm">Guardar permisos</button><button class="btn" type="button" id="el-perm-base">Los de su tipo</button></div></div>
         <div class="bloque"><h3>Cuenta</h3><div class="fila-btn">
           <button class="btn" type="button" id="el-huella" ${x.huella ? '' : 'disabled'}>Restablecer huella</button>
-          <button class="btn ${x.suspendida ? '' : 'rojo'}" type="button" id="el-susp">${x.suspendida ? 'Reactivar cuenta' : 'Suspender cuenta'}</button></div>
-          <p class="tenue chica">Restablecer huella: para cuando cambia de celular; registrará la nueva la próxima vez. Suspender: no puede entrar ni pasar lista; sus registros se conservan.</p></div>` : ''}
+          <button class="btn ${x.suspendida ? '' : 'rojo'}" type="button" id="el-susp">${x.suspendida ? 'Reactivar cuenta' : 'Suspender cuenta'}</button>
+          <button class="btn rojo" type="button" id="el-eliminar">Eliminar cuenta</button></div>
+          <p class="tenue chica">Restablecer huella: para cuando cambia de celular; registrará la nueva la próxima vez. Suspender: no puede entrar ni pasar lista; sus registros se conservan.
+            Eliminar cuenta: borra su usuario, su huella y su registro de esta lista (no se puede deshacer). Sus guardias y horas ya registradas se conservan en Asistencia.</p></div>` : ''}
         ${x && !x.user_id ? `<div class="bloque"><h3>Activación</h3><p class="tenue chica">${x.codigo_vence ? `Hay un código vigente hasta el ${fecha(x.codigo_vence)}.` : 'Todavía no tiene código.'}</p>
           <div class="fila-btn"><button class="btn" type="button" id="el-codigo">${x.codigo_vence ? 'Generar otro código' : 'Generar código de activación'}</button>
             ${x.codigo_vence ? '<button class="btn" type="button" id="el-cancelar">Cancelar código</button>' : ''}
@@ -213,6 +215,12 @@ const PINTORES: Record<string, Pintor> = {
       });
       f.querySelector('#el-huella')?.addEventListener('click', () => confirmar('Restablecer huella', `¿Borrar la huella registrada de <b>${esc(x!.nombre)}</b>? Tendrá que registrar la de su celular antes de pasar lista.`,
         'Sí, restablecer', async () => { await huellaRestablecer(x!.user_id!); c.aviso('Huella restablecida.'); refrescar(); }));
+      f.querySelector('#el-eliminar')?.addEventListener('click', () => confirmar('Eliminar cuenta',
+        `¿Eliminar la cuenta de <b>${esc(x!.nombre)}</b>${x!.numero ? ` (núm. ${esc(x!.numero)})` : ''}? Ya no podrá entrar y se borra su huella y su registro. <b>No se puede deshacer.</b> Sus guardias y horas se conservan.`,
+        'Sí, eliminar', async () => {
+          try { await borrarCuenta(x!.user_id!, true); cerrar(); c.aviso('Cuenta eliminada.'); refrescar(); }
+          catch (e) { c.aviso(/datos/.test((e as Error).message) ? 'No puedes eliminar tu propia cuenta.' : /protegida/.test((e as Error).message) ? 'Esa cuenta está protegida.' : 'No se eliminó. Inténtalo otra vez.', true); }
+        }));
       f.querySelector('#el-susp')?.addEventListener('click', () => x!.suspendida
         ? cuentaSuspender(x!.user_id!, false).then(() => { c.aviso('Cuenta reactivada.'); cerrar(); refrescar(); }).catch(() => c.aviso('No se pudo reactivar.', true))
         : confirmar('Suspender cuenta', `¿Suspender la cuenta de <b>${esc(x!.nombre)}</b>? No podrá entrar ni pasar lista hasta que la reactives.`, 'Sí, suspender',

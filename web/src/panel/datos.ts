@@ -272,7 +272,7 @@ export async function autorizarEdicion(servicioId: string, email: string, clave:
   } finally { await temp.auth.signOut({ scope: 'local' }).catch(() => {}); }
 }
 
-export const borrarCuenta = (user_id: string) => accion({ accion: 'cuenta_borrar', user_id });
+export const borrarCuenta = (user_id: string, con_registro = false) => accion({ accion: 'cuenta_borrar', user_id, con_registro });
 export const borrarPersona = (id: number) => rpc('panel_borrar_persona', { p_id: id });
 export const claveCambiada = () => rpc('panel_clave_cambiada');
 export interface MiembroGrupo { id: number; nombre: string; corto: string; telefono: string | null; vinculado: boolean }

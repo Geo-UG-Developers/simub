@@ -89,10 +89,17 @@ Deno.serve(async (req) => {
     const { data: yo } = await db.from('miembros_panel').select('rol, superusuario').eq('user_id', u.id).maybeSingle();
     if (yo?.rol !== 'admin' && !yo?.superusuario) return json({ error: 'solo_admin' }, 403);
     if (!esUuid(b.user_id) || b.user_id === u.id) return json({ error: 'datos' }, 400);
-    const { data: m } = await db.from('miembros_panel').select('nombre, rol, superusuario').eq('user_id', b.user_id).maybeSingle();
+    const { data: m } = await db.from('miembros_panel').select('nombre, rol, superusuario, personal_id').eq('user_id', b.user_id).maybeSingle();
     if (m?.superusuario) return json({ error: 'protegida' }, 409);
+    await db.from('passkeys').delete().eq('user_id', b.user_id);
     await db.from('miembros_panel').delete().eq('user_id', b.user_id);
     await db.auth.admin.deleteUser(b.user_id).catch(() => null);
+    // «Eliminar» desde Personal y cuentas: también sale de la lista. Sus guardias y horas se conservan en Asistencia.
+    if (b.con_registro === true && m?.personal_id) {
+      await db.from('altas_pendientes').delete().eq('personal_id', m.personal_id);
+      const { error: ep } = await db.from('personal').delete().eq('id', m.personal_id);
+      if (ep) await db.from('personal').update({ activo: false, tipos: [], numero: null }).eq('id', m.personal_id);
+    }
     await db.from('auditoria').insert({ user_id: u.id, quien: actor, accion: 'cuenta_borrada', tabla: 'miembros_panel', registro: b.user_id, detalle: m ?? {} });
     return json({ ok: true });
   }
