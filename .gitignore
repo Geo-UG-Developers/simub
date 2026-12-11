@@ -4,3 +4,4 @@ dist/
 *.local
 supabase/.temp/
 token*.txt
+dist-movil/

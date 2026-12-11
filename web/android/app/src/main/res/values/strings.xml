@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SIMUB</string>
+    <string name="title_activity_main">SIMUB</string>
+    <string name="package_name">mx.com.simubgto.app</string>
+    <string name="custom_url_scheme">mx.com.simubgto.app</string>
+</resources>

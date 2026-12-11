@@ -1,5 +1,6 @@
 // Conexión con el servidor de SIMUB (Supabase).
 import { tokenCaptcha } from './captcha';
+import { NATIVA } from './nativa';
 import { createClient } from '@supabase/supabase-js';
 import type { Tipo } from './formularios';
 
@@ -144,16 +145,19 @@ export async function comprimir(archivo: File): Promise<Blob> {
 }
 
 // ---------------------------------------------------------------- avisos (web push)
-export type EstadoAvisos = 'activos' | 'apagados' | 'bloqueados' | 'no_soportado' | 'instalar_ios';
+export type EstadoAvisos = 'activos' | 'apagados' | 'bloqueados' | 'no_soportado' | 'instalar_ios' | 'pronto';
 const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 const instalada = () => matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
 export async function registrarServiceWorker() {
+  // En la app de las tiendas no hay service worker: los avisos irán por FCM/APNs (fase 2).
+  if (NATIVA) return;
   if ('serviceWorker' in navigator) {
     try { await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`); } catch { /* sin avisos */ }
   }
 }
 export async function estadoAvisos(): Promise<EstadoAvisos> {
+  if (NATIVA) return 'pronto';
   if (esIOS() && !instalada()) return 'instalar_ios';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'no_soportado';
   if (Notification.permission === 'denied') return 'bloqueados';

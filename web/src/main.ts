@@ -87,6 +87,7 @@ const TEXTO_AVISOS: Record<string, string> = {
   apagados: 'Activa los avisos y te diremos cuando la estación vea tu reporte y cuando la unidad vaya en camino.',
   bloqueados: 'Los avisos están bloqueados. Actívalos en la configuración del navegador.',
   no_soportado: 'Este navegador no permite avisos. Revisa el estado en «Mis reportes».',
+  pronto: 'Los avisos en esta app llegarán en la siguiente versión. Mientras, revisa el estado en «Mis reportes».',
   instalar_ios: 'En iPhone: toca Compartir y luego «Agregar a inicio». Abre SIMUB desde ese ícono para activar los avisos.',
 };
 function tarjetaAvisos(cajaId: string, texto?: string) {

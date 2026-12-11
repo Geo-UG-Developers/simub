@@ -1,0 +1,80 @@
+name: App Android (Google Play)
+# Compila la app ciudadana como app nativa de Android (Capacitor) y deja el AAB para Google Play
+# y un APK para instalar a mano en teléfonos de prueba. No publica nada en la tienda.
+#
+# Firma (opcional hasta subir a Google Play): secretos del repositorio
+#   ANDROID_KEYSTORE_BASE64  keystore .jks en base64
+#   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Sin esos secretos se compila igual, pero el AAB queda sin firmar (sirve sólo para revisar que compila).
+on:
+  push:
+    branches: [movil]
+    paths: ['web/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - name: Llave pública de Supabase (se pide a Supabase; no se imprime)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          REF=$(echo "$PROJECT_REF" | sed -E 's#^https?://##; s#\.supabase\.co.*$##; s#^.*/project/##; s#/.*$##')
+          LLAVES=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=false")
+          KEY=$(echo "$LLAVES" | jq -r '([.[] | select(.type == "publishable")][0].api_key) // ([.[] | select(.name == "anon")][0].api_key) // empty')
+          if [ -z "$KEY" ]; then echo "::error::No se encontró la llave pública del proyecto"; exit 1; fi
+          echo "VITE_SUPABASE_KEY=$KEY" >> "$GITHUB_ENV"
+      - name: Compilar la app ciudadana y copiarla a Android
+        working-directory: web
+        run: npm ci && npm run movil:android
+      - name: Preparar la firma (si hay secretos)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "SIMUB_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "SIMUB_VERSION_NAME=$(jq -r .version web/package.json)" >> "$GITHUB_ENV"
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/simub.jks"
+            { echo "SIMUB_KEYSTORE=$RUNNER_TEMP/simub.jks"; echo "SIMUB_KEYSTORE_PASSWORD=$KS_PASS"; echo "SIMUB_KEY_ALIAS=$ALIAS"; echo "SIMUB_KEY_PASSWORD=$KEY_PASS"; } >> "$GITHUB_ENV"
+            echo "Firma: sí"
+          else
+            echo "::warning::Sin secretos de firma: el AAB queda sin firmar (no se puede subir a Google Play)."
+          fi
+      - name: Compilar AAB (Google Play) y APK de prueba
+        working-directory: web/android
+        run: ./gradlew --no-daemon bundleRelease assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simub-android-${{ env.SIMUB_VERSION_NAME }}-${{ env.SIMUB_VERSION_CODE }}
+          path: |
+            web/android/app/build/outputs/bundle/release/*.aab
+            web/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+      - name: Borrar el keystore del equipo
+        if: always()
+        run: rm -f "$RUNNER_TEMP/simub.jks"

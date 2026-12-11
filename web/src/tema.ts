@@ -1,4 +1,5 @@
 // Tema claro u oscuro (automático según el teléfono, o elegido en Ajustes) e instalación en la pantalla de inicio.
+import { NATIVA } from './nativa';
 export type Tema = 'sistema' | 'claro' | 'oscuro';
 const CLAVE = 'simub-tema';
 const medio = matchMedia('(prefers-color-scheme: dark)');
@@ -25,7 +26,7 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); eventoInsta
 addEventListener('appinstalled', () => { eventoInstalar = null; });
 
 /** ¿Se abrió desde el ícono de la pantalla de inicio (app instalada)? */
-export const instalada = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches
+export const instalada = () => NATIVA || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches
   || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 export const esIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 export const puedeInstalarDirecto = () => eventoInstalar !== null;

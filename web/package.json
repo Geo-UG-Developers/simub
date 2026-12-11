@@ -6,9 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:movil": "tsc --noEmit && VITE_NATIVA=1 vite build",
+    "movil:android": "npm run build:movil && cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/core": "9.1.1",
     "@simplewebauthn/browser": "14.0.0",
     "@supabase/supabase-js": "2.119.2",
     "fflate": "0.8.3",
@@ -18,6 +22,7 @@
     "qrcode": "1.5.4"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.1.1",
     "@types/leaflet": "1.9.12",
     "@types/node": "^20.16.11",
     "@types/qrcode": "^1.5.6",
