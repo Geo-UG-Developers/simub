@@ -9,6 +9,7 @@ import {
 import { imprimirCartel } from './elemento';
 import { activarImportar, tarjetaImportar, type Ctx } from './mando';
 import { activarRespaldo, tarjetaRespaldo } from './control';
+import { pintarSitio } from './sitio';
 
 const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const fecha = (f: string) => new Date(f).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -30,6 +31,7 @@ const SECCIONES: Seccion[] = [
   { id: 'grupos', txt: 'Grupos de Telegram', desc: 'Vincular grupos e invitar al personal', grupo: 'Personas', ic: I.campana },
   { id: 'importar', txt: 'Importar servicios', desc: 'Excel histórico de SIMUB', grupo: 'Datos', ic: I.noticias },
   { id: 'respaldo', txt: 'Copias de seguridad', desc: 'Nube y esta computadora', grupo: 'Datos', ic: I.caja },
+  { id: 'sitio', txt: 'Página web', desc: 'Historia y unidades de simubgto.com.mx', grupo: 'Datos', ic: I.noticias },
   { id: 'estacion', txt: 'Datos de la estación', desc: 'Teléfono, donativos, revisiones', grupo: 'Datos', ic: I.tel },
   { id: 'unidades', txt: 'Unidades', desc: 'Vehículos de la estación', grupo: 'Catálogos', ic: I.unidad },
   { id: 'colonias', txt: 'Colonias y lugares', desc: 'Sugerencias del buscador', grupo: 'Catálogos', ic: I.pin },
@@ -474,6 +476,9 @@ const PINTORES: Record<string, Pintor> = {
       try { for (const [g, val] of Object.entries(nuevos)) await guardarConfig(g, val); c.aviso('Datos guardados. Ya se ven en la app y en la página.'); } catch { c.aviso('No se guardó. Revisa el internet e inténtalo otra vez.', true); }
     });
   },
+
+  // ---------------- página web (historia y unidades de la portada)
+  sitio: (c, cont, refrescar) => pintarSitio(c, cont, refrescar, { cajon, confirmar, esc }),
 
   // ---------------- catálogos
   async unidades(c, cont, refrescar) {

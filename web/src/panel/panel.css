@@ -589,3 +589,10 @@ html.oscuro .btn.primario { background: #8A2730; border-color: #8A2730; }
 html.oscuro .chip.on { background: #8A2730; border-color: #8A2730; }
 .tema-lat { display: inline-flex; align-items: center; gap: 6px; }
 @media print { html.oscuro { --fondo: #fff; --tinta: #231416; --tenue: #5E4B4D; --borde: #DDD2CC; --sup: #fff; --sup2: #F4EFEC; --enlace: #6E1C22; } }
+
+/* Ajustes › Página web */
+.sit-etapa { margin: 14px 0 4px; font-size: .95rem; color: var(--guinda, #6E1C22); }
+.sit-fila { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.sit-mini { width: 64px; height: 44px; object-fit: cover; border-radius: 4px; flex: none; background: #eee; }
+.sit-foto { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
+.sit-foto .sit-mini { width: 120px; height: 80px; }

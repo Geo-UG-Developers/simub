@@ -677,4 +677,37 @@ do $$ declare pid int; pid2 int; r jsonb; v jsonb; begin
   exception when others then perform pg_temp.ok(sqlerrm = 'correo_repetido', 'el correo no se repite'); end;
 end $$;
 
+-- 22. Página de historia: sólo lo visible, foto de memoria sólo con permiso, nada directo para anónimos
+do $$ declare h jsonb; u jsonb; mid int; begin
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');   -- admin
+  h := sitio_historia();
+  perform pg_temp.ok(jsonb_array_length(h->'hitos') > 0 and jsonb_array_length(h->'pioneros') > 0, 'historia con hitos y pioneros');
+  perform pg_temp.ok(not (h->'hitos')::text ~ 'Carrera Súper Héroes SIMUB. Con lo recaudado', 'hito por confirmar (2015) oculto');
+  perform pg_temp.ok(h::text !~ '"(anio)": 2015', 'sin año 2015');
+  insert into historia_memoria(nombre, foto, permiso_familia, orden, visible) values ('Prueba Memoria', '/img/historia/m-05', false, 99, true) returning id into mid;
+  h := sitio_historia();
+  perform pg_temp.ok(exists (select 1 from jsonb_array_elements(h->'memoria') e where e->>'nombre' = 'Prueba Memoria' and e->'foto' = 'null'::jsonb), 'sin permiso de la familia no se publica la foto');
+  update historia_memoria set permiso_familia = true where id = mid;
+  h := sitio_historia();
+  perform pg_temp.ok(exists (select 1 from jsonb_array_elements(h->'memoria') e where e->>'nombre' = 'Prueba Memoria' and e->>'foto' = '/img/historia/m-05'), 'con permiso sí se publica');
+  update historia_memoria set visible = false where id = mid;
+  perform pg_temp.ok(not sitio_historia()::text ~ 'Prueba Memoria', 'memoria oculta no aparece');
+  begin update historia_hitos set foto = 'https://otro.sitio/x.jpg' where id = (select min(id) from historia_hitos); raise exception 'FALLÓ: foto externa';
+  exception when check_violation then perform pg_temp.ok(true, 'foto de otro dominio rechazada'); end;
+  begin insert into historia_hitos(anio, etapa, texto) values (2026, 'ciudadania', repeat('x', 281)); raise exception 'FALLÓ: texto largo';
+  exception when check_violation then perform pg_temp.ok(true, 'texto de hito limitado a 280'); end;
+  u := sitio_unidades();
+  perform pg_temp.ok(not exists (select 1 from jsonb_array_elements(u) e join unidades x on x.nombre = e->>'clave' where not x.visible_sitio), 'sólo unidades visibles en el sitio');
+  perform pg_temp.ok(not has_table_privilege('anon', 'historia_hitos', 'select') and not has_table_privilege('anon', 'historia_memoria', 'select'), 'anónimos no leen las tablas de historia');
+  perform pg_temp.ok(has_function_privilege('anon', 'sitio_historia()', 'execute'), 'la historia se lee sin sesión');
+  perform pg_temp.como('44444444-4444-4444-8444-444444444444');   -- guardia, no admin
+  set local role authenticated;
+  begin insert into historia_pioneros(nombre) values ('X'); raise exception 'FALLÓ: guardia editó historia';
+  exception when insufficient_privilege then perform pg_temp.ok(true, 'sólo el administrador edita la historia'); end;
+  perform pg_temp.como('66666666-6666-4666-8666-666666666666');
+  insert into historia_pioneros(nombre, visible) values ('Prueba Admin', false);
+  perform pg_temp.ok(not sitio_historia()::text ~ 'Prueba Admin', 'el administrador sí edita; pionero oculto no aparece');
+  reset role;
+end $$;
+
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'
