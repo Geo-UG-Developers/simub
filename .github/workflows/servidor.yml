@@ -23,9 +23,11 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed   # v2.0.5 (fijado por commit; Dependabot lo actualiza)
         with:
           deno-version: v2.x
+      - name: Revisión de tipos de las funciones (si falla, no se instala nada)
+        run: cd supabase/functions && deno check */index.ts
       - name: Pruebas del bot
         run: cd supabase/functions && deno test --allow-read --allow-env _shared/
       - name: Correr pruebas
@@ -59,7 +61,7 @@ jobs:
             echo "PROJECT_REF=$REF" >> "$GITHUB_ENV"
             echo "listo=si" >> "$GITHUB_OUTPUT"
           fi
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb   # v1.7.3
         if: steps.secretos.outputs.listo == 'si'
         with:
           version: 2.122.0

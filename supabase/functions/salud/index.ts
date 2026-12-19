@@ -8,6 +8,7 @@ Deno.serve(async (req) => {
   if (await excedido('salud:global', 10, 3600)) return demasiadas();   // cualquiera la puede llamar: sin límite serviría para saturar Telegram
   const semanal = new URL(req.url).searchParams.get('semanal') === '1';
   const problemas: string[] = [];
+  const avisos: string[] = [];   // se informan, pero no hacen fallar la revisión
   let reportes = 0;
   const { count, error } = await db.from('reportes').select('id', { count: 'exact', head: true });
   if (error) problemas.push(`Base de datos: ${error.message}`); else reportes = count ?? 0;
@@ -23,8 +24,13 @@ Deno.serve(async (req) => {
   if (!w.ok) problemas.push('El bot de Telegram no responde (¿token?).');
   else {
     if (!w.result.url) problemas.push('El bot no tiene webhook configurado.');
-    if (w.result.last_error_date && Date.now() / 1000 - w.result.last_error_date < 86400) problemas.push(`Error reciente del webhook: ${w.result.last_error_message}`);
-    if (w.result.pending_update_count > 20) problemas.push(`Hay ${w.result.pending_update_count} mensajes del bot sin procesar.`);
+    // Un corte aislado entre Telegram y el servidor (p. ej. «Connection reset by peer») es normal y Telegram reintenta solo:
+    // sólo es problema si es de la última hora Y hay mensajes esperando (el bot de verdad no está recibiendo).
+    const hace = w.result.last_error_date ? Date.now() / 1000 - w.result.last_error_date : Infinity;
+    const pendientes = w.result.pending_update_count ?? 0;
+    if (hace < 3600 && pendientes > 0) problemas.push(`El bot no está recibiendo mensajes (${pendientes} en espera): ${w.result.last_error_message}`);
+    else if (hace < 86400) avisos.push(`Corte pasajero del webhook en las últimas 24 h (ya se recuperó): ${w.result.last_error_message}`);
+    if (pendientes > 20) problemas.push(`Hay ${pendientes} mensajes del bot sin procesar.`);
   }
   const { data: chats } = await db.from('chats').select('rol, chat_id');
   if (!chats?.find((c) => c.rol === 'alertas')?.chat_id) problemas.push('El grupo de alertas no está vinculado.');
@@ -33,7 +39,7 @@ Deno.serve(async (req) => {
   if (destino && (problemas.length || semanal)) {
     await tg('sendMessage', { chat_id: destino, parse_mode: 'HTML', text: problemas.length
       ? `<b>${APP} · revisar</b>\n${problemas.map((p) => `· ${p}`).join('\n')}`
-      : `<b>${APP} funcionando</b> ✓\nBase de datos, bot y grupos en orden. ${reportes} reportes registrados en total.` });
+      : `<b>${APP} funcionando</b> ✓\nBase de datos, bot y grupos en orden. ${reportes} reportes registrados en total.${avisos.length ? `\n${avisos.map((a) => `· ${a}`).join('\n')}` : ''}` });
   }
-  return Response.json({ ok: problemas.length === 0, problemas }, { status: problemas.length ? 503 : 200 });
+  return Response.json({ ok: problemas.length === 0, problemas, avisos }, { status: problemas.length ? 503 : 200 });
 });

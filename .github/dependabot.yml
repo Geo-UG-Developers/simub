@@ -1,0 +1,15 @@
+# Revisión semanal de dependencias: Dependabot abre un PR por grupo; una persona lo revisa
+# (changelog, licencia, que pasen las pruebas) antes de aceptarlo. Nada se actualiza solo.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    groups:
+      menores: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      acciones: { patterns: ['*'] }

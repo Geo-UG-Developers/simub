@@ -710,4 +710,13 @@ do $$ declare h jsonb; u jsonb; mid int; begin
   reset role;
 end $$;
 
+-- 23. Sin sesión no se puede invocar ninguna función del panel ni auxiliar interna
+do $$ declare n int; begin
+  select count(*) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+   where s.nspname = 'public' and (p.proname like 'panel\_%' or p.prorettype = 'trigger'::regtype) and has_function_privilege('anon', p.oid, 'execute');
+  perform pg_temp.ok(n = 0, 'funciones del panel cerradas a anónimos: ' || n);
+  perform pg_temp.ok(has_function_privilege('authenticated', 'panel_yo()', 'execute'), 'el panel con sesión sí las usa');
+  perform pg_temp.ok(has_function_privilege('anon', 'sitio_historia()', 'execute') and has_function_privilege('anon', 'info_publica()', 'execute'), 'lo público sigue abierto');
+end $$;
+
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'
