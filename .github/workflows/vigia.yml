@@ -29,7 +29,7 @@ jobs:
           python3 -c 'import json;[print("::warning::"+a) for a in json.load(open("salida.json")).get("avisos",[])]' 2>/dev/null || true
           if [ "$CODIGO" = "503" ]; then echo "::error::Hay algo por revisar: $(python3 -c 'import json;print("; ".join(json.load(open("salida.json"))["problemas"]))')"; exit 1; fi
           [ "$CODIGO" = "200" ] || { echo "::error::Supabase no respondió (HTTP $CODIGO). Si está pausado, entra a supabase.com, abre el proyecto y toca «Resume project»."; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Mantener activo el vigía (GitHub apaga tareas programadas tras 60 días sin cambios)
         run: |
           git fetch -q origin vigia 2>/dev/null && git checkout -q vigia || git checkout -q --orphan vigia
