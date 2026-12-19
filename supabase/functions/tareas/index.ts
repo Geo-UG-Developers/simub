@@ -57,5 +57,7 @@ Deno.serve(async () => {
       r.voluntarios++;
     }
   } catch (e) { console.error('voluntarios', e); }
+  // Latido: si deja de actualizarse, la revisión de salud (vigía) avisa que el escalamiento no corre.
+  try { await db.rpc('tareas_latido'); } catch (e) { console.error('latido', e); }
   return Response.json(r);
 });

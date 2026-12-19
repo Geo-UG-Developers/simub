@@ -744,7 +744,7 @@ export function activarImportar(c: Ctx) {
     try {
       lectura = leerHistorico(leerExcel(new Uint8Array(await f.arrayBuffer())), Number(f.name.match(/(20\d{2})/)?.[1]) || null);
       const porMes: Record<string, number> = {}; lectura.filas.forEach((x) => { const k = x.fecha.slice(0, 7); porMes[k] = (porMes[k] ?? 0) + 1; });
-      res.innerHTML = `<p><b>${lectura.filas.length.toLocaleString('es-MX')}</b> servicios en ${lectura.hojas.length} hojas: ${Object.entries(porMes).map(([k, v]) => `${k} (${v})`).join(', ')}.</p>
+      res.innerHTML = `<p><b>${lectura.filas.length.toLocaleString('es-MX')}</b> servicios en ${lectura.hojas.length} hojas: ${esc(Object.entries(porMes).map(([k, v]) => `${k} (${v})`).join(', '))}.</p>
         ${lectura.avisos.length ? `<details><summary>${lectura.avisos.length} avisos (folios corregidos o repetidos)</summary><ul class="chica">${lectura.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></details>` : ''}`;
       btn.disabled = !lectura.filas.length;
     } catch { res.innerHTML = '<p class="alerta-txt">No se pudo leer el archivo. ¿Es un Excel (.xlsx o .xlsm)?</p>'; }

@@ -32,6 +32,14 @@ Deno.serve(async (req) => {
     else if (hace < 86400) avisos.push(`Corte pasajero del webhook en las últimas 24 h (ya se recuperó): ${w.result.last_error_message}`);
     if (pendientes > 20) problemas.push(`Hay ${pendientes} mensajes del bot sin procesar.`);
   }
+  // La tarea de cada minuto (escalamiento a los 10 min, avisos al ciudadano) debe seguir corriendo.
+  const { data: t, error: e3 } = await db.rpc('salud_tareas');
+  if (e3) problemas.push(`No se pudo revisar la tarea de cada minuto: ${e3.message}`);
+  else {
+    if (t?.minutos_sin_latido == null) avisos.push('La tarea de cada minuto aún no registra latido (normal justo después de instalar).');
+    else if (t.minutos_sin_latido > 15) problemas.push(`La tarea de cada minuto no corre desde hace ${t.minutos_sin_latido} min: no se escalan los reportes sin «Visto».`);
+    if (t?.sin_escalar > 0) problemas.push(`${t.sin_escalar} reporte(s) sin «Visto» no se escalaron al grupo de respaldo.`);
+  }
   const { data: chats } = await db.from('chats').select('rol, chat_id');
   if (!chats?.find((c) => c.rol === 'alertas')?.chat_id) problemas.push('El grupo de alertas no está vinculado.');
   const { data: v } = await db.from('config_privada').select('valor').eq('clave', 'vigia').maybeSingle();

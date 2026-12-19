@@ -685,7 +685,7 @@ async function pintarDetalle(id: string, centrar: boolean) {
     <div id="encuesta-det"></div><section class="chat-det" id="chat-det" aria-label="Chat con quien reporta"></section>
     <h3>Historial</h3><ol class="hist"><li><b>Enviado</b> · ${horaCorta(d.creado_en)}</li>${d.historial.map((h) => `<li><b>${ESTADO[h.estado].txt}</b>${h.actor ? ` por ${esc(h.actor)}` : ''} · ${horaCorta(h.en)}</li>`).join('')}</ol>`;
   pintarChat(id); pintarEncuesta(id);
-  urlsFotos(d.fotos).then((us) => { const e = document.getElementById('fotos'); if (e) e.innerHTML = us.map((u) => `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Foto del reporte"></a>`).join(''); });
+  urlsFotos(d.fotos).then((us) => { const e = document.getElementById('fotos'); if (e) e.innerHTML = us.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto del reporte"></a>`).join(''); });
   const cambiar = async (e: Estado) => {
     try { await accion({ accion: 'estado', reporte: id, estado: e }); aviso(`Marcado: ${ESTADO[e].txt}.`); }
     catch (err) { aviso(ERRORES[(err as Error).message] ?? 'No se pudo cambiar el estado.', true); }
@@ -838,7 +838,7 @@ async function vistaAgenda(id?: string) {
   let vs: Revision[] = [];
   try { vs = await revisiones(new Date(Date.now() - 90 * 864e5)); } catch { aviso('Sin conexión.', true); }
   const pend = vs.filter((v) => ['solicitada', 'propuesta'].includes(v.estado));
-  $('pendientes').innerHTML = pend.length ? pend.map((v) => `<button class="fila" data-rev="${v.id}"><span class="ic-t" style="background:#7A5A17">${I.revision(18)}</span>
+  $('pendientes').innerHTML = pend.length ? pend.map((v) => `<button class="fila" data-rev="${esc(v.id)}"><span class="ic-t" style="background:#7A5A17">${I.revision(18)}</span>
     <span class="f-info"><b>${esc(v.nombre)}</b><small>${esc(v.motivos.map((m) => MOT[m] ?? m).join(', '))}</small><small>${esc(v.horario_preferido ?? '')}</small></span>
     <em class="pill ${ESTADO_REV[v.estado].cls}">${ESTADO_REV[v.estado].txt}</em></button>`).join('') : '<p class="tenue vacio-l">Nada pendiente.</p>';
   const lunes = new Date(); lunes.setHours(0, 0, 0, 0); lunes.setDate(lunes.getDate() - ((lunes.getDay() + 6) % 7) + semana * 7);

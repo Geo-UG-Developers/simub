@@ -67,7 +67,7 @@ export async function vistaCampo(c: Ctx, id?: string) {
     let x: Awaited<ReturnType<typeof campo>>;
     try { x = await campo(); } catch { $('cp-lista').innerHTML = '<p class="alerta-txt">Sin conexión. Lo que captures se guardará en el teléfono.</p>'; return; }
     const el = document.getElementById('cp-lista'); if (!el) return;
-    el.innerHTML = x.servicios.length ? x.servicios.map((s) => `<a class="cp-tarjeta ${s.estado}" href="#campo/${s.id}" style="--c:${s.color}">
+    el.innerHTML = x.servicios.length ? x.servicios.map((s) => `<a class="cp-tarjeta ${esc(s.estado)}" href="#campo/${esc(s.id)}" style="--c:${esc(s.color)}">
       <b>#${s.folio} · ${esc(s.clase)}</b><span>${esc([s.colonia, s.lugar].filter(Boolean).join(', ') || 'Sin dirección')}</span>
       <small>${s.estado === 'activo' ? 'En curso' : 'Concluido'} · ${hora(s.h_reporte)} · ${esc(s.unidades.join(', '))}</small></a>`).join('')
       : `<div class="vacio-m"><b>Sin servicios asignados${x.unidad ? ` a ${esc(x.unidad)}` : ''}</b><span>Cuando cabina asigne la unidad, el servicio aparecerá aquí solo.</span></div>`;

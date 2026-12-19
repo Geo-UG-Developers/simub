@@ -719,4 +719,25 @@ do $$ declare n int; begin
   perform pg_temp.ok(has_function_privilege('anon', 'sitio_historia()', 'execute') and has_function_privilege('anon', 'info_publica()', 'execute'), 'lo público sigue abierto');
 end $$;
 
+-- 24. Endurecimiento: hitos sin SQL dinámico, latido de la tarea de cada minuto, nadie crea objetos en public
+do $$ declare a jsonb; h jsonb; begin
+  perform pg_temp.como('44444444-4444-4444-8444-444444444444');
+  a := panel_guardar_servicio(null, '{"clasificacion":"inc_pastizal","fecha":"2026-03-05","unidades":[]}');
+  perform panel_bitacora((a->>'id')::uuid, null, 'despacho');
+  perform pg_temp.ok((select h_despacho is not null from servicios where id = (a->>'id')::uuid), 'hito guarda la hora');
+  begin perform panel_bitacora((a->>'id')::uuid, null, 'llegada = now(), folio'); raise exception 'FALLÓ: hito inválido';
+  exception when others then perform pg_temp.ok(sqlerrm = 'hito_invalido', 'hito fuera de la lista rechazado'); end;
+  h := salud_tareas();
+  perform pg_temp.ok(h ? 'sin_escalar' and h->'minutos_sin_latido' = 'null'::jsonb, 'salud de tareas sin latido aún');
+  perform tareas_latido();
+  perform pg_temp.ok((salud_tareas()->>'minutos_sin_latido')::int = 0, 'latido registrado');
+  perform pg_temp.ok(not has_function_privilege('authenticated', 'tareas_latido()', 'execute'), 'latido sólo del servidor');
+  perform pg_temp.ok(not has_schema_privilege('authenticated', 'public', 'create') and not has_schema_privilege('anon', 'public', 'create'), 'nadie crea objetos en public');
+  perform pg_temp.ok(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')), 'todas las funciones con search_path fijo');
+  perform pg_temp.ok(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.prosrc ~* 'execute\s+format'
+      and has_function_privilege('authenticated', p.oid, 'execute')), 'sin SQL dinámico en funciones que puede llamar el panel');
+end $$;
+
 \echo 'TODAS LAS PRUEBAS DE SIMUB PASARON'

@@ -503,19 +503,19 @@ function noticias() {
     const xs = i.noticias.filter((n) => !filtroNoticias || n.categoria === filtroNoticias);
     if (!xs.length) { $('lista').innerHTML = '<p class="tenue">No hay noticias en esta sección.</p>'; return; }
     const [d, ...resto] = xs[0].destacada ? xs : [null, ...xs];
-    $('lista').innerHTML = `${d ? `<a class="noticia-dest" href="#/noticia/${d.id}">${d.foto ? `<img src="${urlFotoNoticia(d.foto)}" alt="">` : `<div class="sin-foto">${I.noticias(40)}</div>`}
+    $('lista').innerHTML = `${d ? `<a class="noticia-dest" href="#/noticia/${esc(d.id)}">${d.foto ? `<img src="${esc(urlFotoNoticia(d.foto))}" alt="">` : `<div class="sin-foto">${I.noticias(40)}</div>`}
       <div><em class="pill p-dorado">${CAT[d.categoria] ?? ''}</em><b>${esc(d.titulo)}</b><small>${hora(d.publicada_en)}</small></div></a>` : ''}
       ${resto.map((n) => tarjetaNoticia(n!)).join('')}`;
   }).catch(() => { $('lista').innerHTML = SIN_CONEXION; });
 }
 const tarjetaNoticia = (n: Noticia) => `<a class="fila-noticia" href="#/noticia/${n.id}">
-  ${n.foto ? `<img src="${urlFotoNoticia(n.foto)}" alt="">` : `<span class="sin-foto">${I.noticias(24)}</span>`}
+  ${n.foto ? `<img src="${esc(urlFotoNoticia(n.foto))}" alt="">` : `<span class="sin-foto">${I.noticias(24)}</span>`}
   <span><em>${CAT[n.categoria] ?? ''}</em><b>${esc(n.titulo)}</b><small>${hora(n.publicada_en)}</small></span></a>`;
 function noticia(id: string) {
   app.innerHTML = `${cabecera('Noticia', '#/noticias')}<main class="pantalla" id="contenido"><p class="tenue">Cargando…</p></main>`;
   infoPublica().then((i) => {
     const n = i.noticias.find((x) => x.id === id);
-    $('contenido').innerHTML = n ? `<article class="articulo">${n.foto ? `<img src="${urlFotoNoticia(n.foto)}" alt="">` : ''}
+    $('contenido').innerHTML = n ? `<article class="articulo">${n.foto ? `<img src="${esc(urlFotoNoticia(n.foto))}" alt="">` : ''}
       <em class="pill p-dorado">${CAT[n.categoria] ?? ''}</em><h1>${esc(n.titulo)}</h1><small class="tenue">${fechaLarga(n.publicada_en)}</small>
       ${esc(n.texto).split(/\n+/).map((p) => `<p>${p.replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.includes('facebook.com/reel') ? 'Ver el video en Facebook' : u}</a>`)}</p>`).join('')}</article>` : '<p class="tenue">Esta noticia ya no está disponible.</p>';
   }).catch(() => { $('contenido').innerHTML = '<p class="tenue">Sin conexión.</p>'; });
