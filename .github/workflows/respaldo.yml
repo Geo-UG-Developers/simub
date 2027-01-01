@@ -23,8 +23,8 @@ jobs:
       CLAVE_RESPALDO: ${{ secrets.CLAVE_RESPALDO }}
       PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb   # v1.7.3
+      - uses: actions/checkout@v7
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13   # v3.2.0
         with:
           version: 2.122.0
       - name: Exportar y cifrar
@@ -44,7 +44,7 @@ jobs:
         id: tipo
         run: |
           if [ "$(date -u +%d)" = "01" ]; then echo "t=mensual" >> "$GITHUB_OUTPUT"; elif [ "$(date -u +%u)" = "7" ]; then echo "t=semanal" >> "$GITHUB_OUTPUT"; else echo "t=diaria" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: respaldo-${{ steps.tipo.outputs.t }}-${{ github.run_number }}
           path: respaldo_*.tgz.gpg
